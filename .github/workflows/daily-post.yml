@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   publish-daily-legal-post:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
@@ -38,7 +38,7 @@ jobs:
       - name: Python bağımlılıklarını ve Chromium'u kur
         run: |
           pip install -r requirements.txt
-          playwright install chromium
+          playwright install --with-deps chromium
 
       - name: Otomasyonu çalıştır
         env:
