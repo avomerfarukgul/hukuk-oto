@@ -1,0 +1,75 @@
+name: Günlük Gündem + Yargıtay Instagram & Blog Botu
+
+on:
+  schedule:
+    # Her gün 10:00 Türkiye saati (UTC+3 = 07:00 UTC)
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Sadece test üretimi yap (Instagram/Web/Telegram yayını yapma)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  publish-daily-legal-post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: FFmpeg ve Türkçe uyumlu fontları kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-liberation fonts-dejavu-core
+
+      - name: Python bağımlılıklarını ve Chromium'u kur
+        run: |
+          pip install -r requirements.txt
+          playwright install chromium
+
+      - name: Otomasyonu çalıştır
+        env:
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          BLOG_API_URL: ${{ vars.BLOG_API_URL || 'https://gulavukatlik.com/yonetim/api-makale-ekle.php' }}
+          BLOG_API_KEY: ${{ secrets.BLOG_API_KEY }}
+          BLOG_AUTHOR: ${{ vars.BLOG_AUTHOR || 'omer' }}
+          IG_HANDLE: ${{ vars.IG_HANDLE || '@avukatomerfarukgul' }}
+        run: python src/bot.py
+
+      - name: Test dosyalarını sakla (yalnızca dry_run modunda)
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dry-run-media
+          path: output/
+
+      - name: Paylaşılan konu arşivini kaydet
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/published_topics.json
+          git diff --staged --quiet || git commit -m "chore: paylaşılan günlük konuyu arşive ekle"
+          git push
