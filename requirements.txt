@@ -1,2 +1,2 @@
-playwright==1.52.0
+playwright
 requests==2.32.3
