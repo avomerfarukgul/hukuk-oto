@@ -2,8 +2,8 @@ name: Günlük Gündem + Yargıtay Instagram & Blog Botu
 
 on:
   schedule:
-    # Her gün 10:00 Türkiye saati (UTC+3 = 07:00 UTC)
-    - cron: '0 7 * * *'
+    # Her gün ~19:25 Türkiye saati — akşam keşfet/Reels yoğun saati (UTC+3 = 16:23 UTC)
+    - cron: '23 16 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
