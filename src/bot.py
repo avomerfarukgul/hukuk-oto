@@ -562,6 +562,64 @@ def publish_instagram_reels(video_url: str, caption: str) -> str:
     return str(media_id)
 
 
+def publish_facebook_reel(video_url: str, caption: str, blog_url: str) -> str:
+    """Facebook Sayfasına (OFG Hukuk Danışmanlık) Reels yayınlar (Keşfet + 35+ kitle için)."""
+    page_id = os.getenv("FACEBOOK_PAGE_ID", "").strip()
+    page_token = os.getenv("FACEBOOK_PAGE_ACCESS_TOKEN", "").strip()
+    if not page_id or not page_token:
+        print("Facebook Page bilgileri tanımlı değil, Facebook Reels atlandı.")
+        return ""
+
+    print("8/8 Facebook Reels yayınlanıyor (Keşfet + Sayfa)...")
+    fb_description = caption
+    if blog_url:
+        fb_description = f"{caption}\n\n📄 Detaylı makale: {blog_url}"
+
+    try:
+        # 1) Upload oturumunu başlat
+        start_resp = http_request_with_retry(
+            "POST",
+            f"https://graph.facebook.com/v21.0/{page_id}/video_reels",
+            data={"upload_phase": "start", "access_token": page_token},
+            timeout=30,
+        )
+        start_data = start_resp.json()
+        video_id = start_data.get("video_id")
+        upload_url = start_data.get("upload_url")
+        if not video_id or not upload_url:
+            raise RuntimeError(f"Facebook Reels oturumu başlatılamadı: {start_resp.text[:300]}")
+
+        # 2) Cloudinary MP4 URL'ini Meta sunucusuna aktar
+        http_request_with_retry(
+            "POST",
+            upload_url,
+            headers={"Authorization": f"OAuth {page_token}", "file_url": video_url},
+            timeout=60,
+        )
+
+        # 3) Reels'i yayına al
+        http_request_with_retry(
+            "POST",
+            f"https://graph.facebook.com/v21.0/{page_id}/video_reels",
+            retries=5,
+            delay=5,
+            data={
+                "upload_phase": "finish",
+                "video_id": video_id,
+                "video_state": "PUBLISHED",
+                "description": fb_description[:2000],
+                "access_token": page_token,
+            },
+            timeout=30,
+        )
+        print(f"Facebook Reels yayınlandı. Video ID: {video_id}")
+        return str(video_id)
+    except Exception as exc:
+        print(f"[Uyarı] Facebook Reels yayınlanamadı (diğer kanallar etkilenmedi): {exc}")
+        send_telegram_error(f"Facebook Reels uyarısı (Instagram ve Web yayınlandı): {exc}")
+        return ""
+
+
 def publish_blog_article(content: dict, image_url: str) -> str:
     print("7/7 Web sitesinde makale yayınlanıyor (gulavukatlik.com)...")
     api_url = os.getenv("BLOG_API_URL", DEFAULT_BLOG_API_URL).strip() or DEFAULT_BLOG_API_URL
@@ -630,6 +688,7 @@ def main() -> None:
     send_telegram_preview(card_png, content)
     instagram_media_id = publish_instagram_reels(video_url, content["instagram_caption"])
     blog_url = publish_blog_article(content, blog_image_url)
+    facebook_reel_id = publish_facebook_reel(video_url, content["instagram_caption"], blog_url)
     send_telegram_x_draft(content, blog_url)
 
     save_published_topic(
@@ -640,6 +699,7 @@ def main() -> None:
             "blogTitle": content["blog_baslik"],
             "blogUrl": blog_url,
             "instagramMediaId": instagram_media_id,
+            "facebookReelId": facebook_reel_id,
             "imageUrl": blog_image_url,
         }
     )
