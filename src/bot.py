@@ -67,18 +67,83 @@ def save_published_topic(record: dict) -> None:
         json.dump(topics[:100], f, ensure_ascii=False, indent=2)
 
 
-def fetch_rss_headlines(limit: int = 15) -> str:
+def _tr_lower(text: str) -> str:
+    return (
+        str(text)
+        .replace("İ", "i")
+        .replace("I", "ı")
+        .replace("Ğ", "ğ")
+        .replace("Ü", "ü")
+        .replace("Ş", "ş")
+        .replace("Ö", "ö")
+        .replace("Ç", "ç")
+        .lower()
+    )
+
+
+def fix_turkish_title(title: str) -> str:
+    """Başlıklardaki soru ekleri ve bağlaçları Türkçe imla kurallarına göre düzeltir."""
+    fixed = str(title).strip()
+    fixed = re.sub(
+        r"(?<=\s)(Mı|Mi|Mu|Mü|Mıdır|Midir|Mudur|Müdür|Mısınız|Misiniz)(?=[\s\?!.,]|$)",
+        lambda m: _tr_lower(m.group(1)),
+        fixed,
+    )
+    fixed = re.sub(
+        r"(?<=\s)(Ve|Veya|İle|Ya Da|De|Da)(?=\s)",
+        lambda m: _tr_lower(m.group(1)),
+        fixed,
+    )
+    return fixed
+
+
+_GENERIC_STOPWORDS = {
+    "hukuk", "hukuku", "hukuki", "yargıtay", "kararı", "kararları", "içtihat",
+    "sorumluluk", "sorumluluğu", "yasal", "haklar", "hakları", "esaslar", "boyutu",
+    "üzerine", "hakkında", "görevi", "türkiye", "gündem", "haber", "haberleri",
+    "son dakika", "davası", "davaları", "cezai", "idari", "genel", "özel",
+    "kullanım", "kullanımı", "sınırları", "tespiti", "tespitinde", "artışı",
+}
+
+
+def _extract_keywords(text: str) -> set[str]:
+    words = re.findall(r"[a-zçğıöşü]{5,}", _tr_lower(text))
+    return {w[:6] for w in words if w not in _GENERIC_STOPWORDS}
+
+
+def fetch_rss_headlines(recent_topics: list[str], limit: int = 15) -> str:
     print("1/7 Türkiye gündemi RSS çekiliyor...")
     resp = http_request_with_retry("GET", RSS_URL, timeout=20)
     root = ET.fromstring(resp.content)
-    titles = []
-    for item in root.findall("./channel/item")[:limit]:
+    all_titles = []
+    for item in root.findall("./channel/item")[:40]:
         title_el = item.find("title")
         if title_el is not None and title_el.text:
-            titles.append(title_el.text.strip())
-    if not titles:
+            all_titles.append(title_el.text.strip())
+    if not all_titles:
         raise RuntimeError("Google News RSS kaynağından hiç başlık alınamadı.")
-    return "\n".join(f"{idx}. {title}" for idx, title in enumerate(titles, start=1))
+
+    # Son 14 paylaşımdaki konu anahtar kelimeleriyle çakışan RSS başlıklarını önceden ele
+    recent_kw_sets = [_extract_keywords(t) for t in recent_topics[:14]]
+    recent_kw_sets = [kws for kws in recent_kw_sets if kws]
+
+    fresh_titles = []
+    skipped_count = 0
+    for title in all_titles:
+        title_kws = _extract_keywords(title)
+        is_repeat = any(len(title_kws & past_kws) >= 2 for past_kws in recent_kw_sets)
+        if is_repeat:
+            skipped_count += 1
+            continue
+        fresh_titles.append(title)
+        if len(fresh_titles) >= limit:
+            break
+
+    if skipped_count:
+        print(f"  Arşivle çakışan {skipped_count} RSS başlığı otomatik elendi.")
+
+    selected = fresh_titles if len(fresh_titles) >= 5 else all_titles[:limit]
+    return "\n".join(f"{idx}. {title}" for idx, title in enumerate(selected, start=1))
 
 
 def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
@@ -105,7 +170,8 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         "bilişim/dolandırıcılık, aile/miras, bireysel ceza hukuku). Daha önce paylaşılan konu ve temalardan farklı olsun.\n"
         "2) YARGITAY İÇTİHADI VE DOĞRU TERMİNOLOJİ: Bu konuyla doğrudan ilgili bilinen, gerçek bir Yargıtay "
         "yerleşik içtihadını/ilkesini seç. Emin olmadığın Esas/Karar numarasını asla uydurma; sadece ilgili "
-        "Yargıtay Dairesini ve yerleşik ilkeyi yaz. Türk hukuk terminolojisini hatasız kullan (ör. 'dolaylı kast' değil 'olası kast').\n"
+        "Yargıtay Dairesini ve yerleşik ilkeyi yaz. Türk hukuk terminolojisini ve hukuki şartları/istisnaları "
+        "hatasız kullan (ör. 'dolaylı kast' değil 'olası kast'; soru başlığı ile karar özeti birebir örtüşsün).\n"
         "3) TBB REKLAM YASAĞI YÖNETMELİĞİ (SIFIR TAVİZ):\n"
         "- Bu paylaşım Av. Ömer Faruk Gül'ün kurumsal sayfasından YALNIZCA kamuyu genel hukuki bilgilendirme amacıyla yapılır.\n"
         "- ASLA reklam, iş temini, müvekkil çekme, övünme veya yönlendirme cümlesi kullanma.\n"
@@ -118,9 +184,9 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         "- 'Hukuki açıdan titizlikle incelenmektedir', 'yasal güvence altındadır', 'önem arz etmektedir', "
         "'esas alınır' gibi içi boş genel geçer kalıplar YASAK.\n"
         "- kart_baslik: Ders başlığı gibi sıkıcı olmasın; avukatlık ciddiyetini koruyan, okuyanın cevabını merak "
-        "edeceği somut bir hukuki soru veya çarpıcı hukuki ilke olsun (5-9 kelime; ör. 'Fazla Mesai Ücreti Asgari Ücrete Dahil Edilebilir mi?').\n"
-        "- kart_ozet: Yargıtay'ın bu konudaki somut kuralını ve sınırını/istisnasını net anlatan 2 cümle (maks. 230 karakter).\n"
-        "- pratik_sonuc: Vatandaşın okuyunca net bir bilgi öğreneceği 1-2 cümlelik somut, objektif sonuç (maks. 175 karakter, yönlendirme/reklam yok).\n"
+        "edeceği somut bir hukuki soru veya çarpıcı hukuki ilke olsun (5-9 kelime; soru ekleri 'mı/mi/mu/mü' mutlaka küçük harfle yazılsın; ör. 'Fazla Mesai Ücreti Maaşa Dahil Edilebilir mi?').\n"
+        "- kart_ozet: Yargıtay'ın bu konudaki somut kuralını ve hukuki sınırını net anlatan 2 cümle (maks. 230 karakter).\n"
+        "- pratik_sonuc: kart_ozet'teki cümleyi TEKRAR ETME! Üstte genel kuralı verdin; burada ise bunun vatandaşa yansıyan somut istisnasını, süresini, ispat şartını veya pratik sonucunu yaz (1-2 cümle, maks. 175 karakter, reklam/yönlendirme yok).\n"
         "5) ŞEHİR / İLÇE AYRIMI:\n"
         "- Instagram alanlarında (kart_baslik, kart_ozet, pratik_sonuc, instagram_caption ve hashtaglerde) "
         "KESİNLİKLE şehir veya ilçe adı (Kocaeli, Gebze, İzmit, Kartepe vb.) GEÇMESİN.\n"
@@ -178,6 +244,7 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         if not data.get(field):
             raise RuntimeError(f"Gemini JSON çıktısında eksik alan: {field}")
 
+    data["kart_baslik"] = fix_turkish_title(data["kart_baslik"])
     data.setdefault("kaynak_url", "https://karararama.yargitay.gov.tr")
     data.setdefault("blog_kategori", data.get("kategori") or "Hukuk")
     data.setdefault("kategori", data.get("blog_kategori") or "Hukuk")
@@ -456,7 +523,7 @@ def main() -> None:
         if row.get("topic")
     ]
 
-    basliklar = fetch_rss_headlines(limit=15)
+    basliklar = fetch_rss_headlines(recent_topics, limit=15)
     content = generate_legal_content(basliklar, recent_topics)
     print(f"Seçilen konu: {content['gundem_konusu']} | Kategori: {content['kategori']}")
     print(f"Kart başlığı: {content['kart_baslik']}")
