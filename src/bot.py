@@ -12,7 +12,7 @@ from pathlib import Path
 import requests
 from playwright.sync_api import sync_playwright
 
-from template import render_card_html
+from template import render_card_html, render_reels_detail_html, render_reels_hook_html
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT_DIR / "data" / "published_topics.json"
@@ -99,30 +99,46 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         "Aşağıda bugünün Türkiye gündem başlıkları var:\n\n"
         f"{basliklar}{tekrar_kurali}\n\n"
         "Görevin:\n"
-        "1) Bu başlıklardan hukuki boyutu en güçlü olan 1 konuyu seç (spor ve magazin hariç; "
-        "kira, iş hukuku, aile, ceza, tüketici, bilişim, trafik vb. öncelikli). Daha önce paylaşılan konulardan farklı bir konu seç.\n"
-        "2) Bu konuyla doğrudan ilgili bilinen, gerçek bir Yargıtay içtihadı/ilkesi bul. "
-        "Emin olmadığın Esas/Karar numarasını uydurma; emin değilsen sadece ilgili Daire ve yerleşik içtihat ilkesini yaz.\n"
-        "3) Yazım ve Baro kuralları: Bu metin bizzat Av. Ömer Faruk Gül'ün kurumsal sayfasından paylaşılıyor. "
-        "İmla hatasız, sade, ciddi ve akıcı Türkçe kullan. Asla 'avukatımdan', 'bir avukata danışın', "
-        "'hukuki destek alın' veya 'profesyonel hukuki danışmanlık alınması tavsiye edilir' gibi ifadeler kullanma. "
-        "TBB Reklam Yasağı Yönetmeliğine tam uyumlu, yalnızca bilgilendirme amaçlı bir dil kullan.\n"
-        "4) ÇOK ÖNEMLİ AYRIM:\n"
-        "- Instagram alanlarında (kart_baslik, kart_ozet, instagram_caption ve hashtaglerde) KESİNLİKLE "
-        "şehir veya ilçe adı (Kocaeli, Gebze, İzmit, Kartepe vb.) GEÇMESİN. Instagram tamamen genel hukuk bilgilendirmesi olsun.\n"
+        "1) KONU SEÇİMİ: Siyasi polemik, bürokratik atama, dış politika, spor ve magazin yerine "
+        "doğrudan sıradan vatandaşın günlük hayatına, cebine, işine, evine, aracına veya ailesine dokunan "
+        "en güçlü 1 hukuki konuyu seç (öncelik sırası: iş hukuku, kira, tüketici, trafik/sigorta, "
+        "bilişim/dolandırıcılık, aile/miras, bireysel ceza hukuku). Daha önce paylaşılan konu ve temalardan farklı olsun.\n"
+        "2) YARGITAY İÇTİHADI VE DOĞRU TERMİNOLOJİ: Bu konuyla doğrudan ilgili bilinen, gerçek bir Yargıtay "
+        "yerleşik içtihadını/ilkesini seç. Emin olmadığın Esas/Karar numarasını asla uydurma; sadece ilgili "
+        "Yargıtay Dairesini ve yerleşik ilkeyi yaz. Türk hukuk terminolojisini hatasız kullan (ör. 'dolaylı kast' değil 'olası kast').\n"
+        "3) TBB REKLAM YASAĞI YÖNETMELİĞİ (SIFIR TAVİZ):\n"
+        "- Bu paylaşım Av. Ömer Faruk Gül'ün kurumsal sayfasından YALNIZCA kamuyu genel hukuki bilgilendirme amacıyla yapılır.\n"
+        "- ASLA reklam, iş temini, müvekkil çekme, övünme veya yönlendirme cümlesi kullanma.\n"
+        "- KESİNLİKLE YASAK İFADELER: 'avukatımdan', 'bir avukata danışın', 'hukuki destek alın', "
+        "'profesyonel hukuki danışmanlık alınması tavsiye edilir', 'bize ulaşın', 'DM atın', 'iletişime geçin', "
+        "'randevu alın', 'büromuz', 'ofisimiz', 'hizmetlerimiz', 'uzman ekibimiz', 'en iyi', 'kesin kazanırsınız', "
+        "'takip edin', 'kaydetmeyi unutmayın', 'arkadaşını etiketle', 'ŞOK!', 'YANDI!'.\n"
+        "- Dil: Sade, ciddi, meslek onuruna yakışır, objektif ve imla hatasız Türkçe.\n"
+        "4) SOMUT VE MERAK UYANDIRAN ANLATIM (AI KLİŞESİ YASAK):\n"
+        "- 'Hukuki açıdan titizlikle incelenmektedir', 'yasal güvence altındadır', 'önem arz etmektedir', "
+        "'esas alınır' gibi içi boş genel geçer kalıplar YASAK.\n"
+        "- kart_baslik: Ders başlığı gibi sıkıcı olmasın; avukatlık ciddiyetini koruyan, okuyanın cevabını merak "
+        "edeceği somut bir hukuki soru veya çarpıcı hukuki ilke olsun (5-9 kelime; ör. 'Fazla Mesai Ücreti Asgari Ücrete Dahil Edilebilir mi?').\n"
+        "- kart_ozet: Yargıtay'ın bu konudaki somut kuralını ve sınırını/istisnasını net anlatan 2 cümle (maks. 230 karakter).\n"
+        "- pratik_sonuc: Vatandaşın okuyunca net bir bilgi öğreneceği 1-2 cümlelik somut, objektif sonuç (maks. 175 karakter, yönlendirme/reklam yok).\n"
+        "5) ŞEHİR / İLÇE AYRIMI:\n"
+        "- Instagram alanlarında (kart_baslik, kart_ozet, pratik_sonuc, instagram_caption ve hashtaglerde) "
+        "KESİNLİKLE şehir veya ilçe adı (Kocaeli, Gebze, İzmit, Kartepe vb.) GEÇMESİN.\n"
         "- Şehir/ilçe kelimeleri ('Kocaeli', 'Gebze', 'İzmit', 'Kartepe') SADECE web sitesi makalesinde (blog_html) "
-        "doğal ve bilgilendirici bağlamda geçsin (400-500 kelime, <h2> ve <p> etiketleriyle temiz HTML).\n"
-        "5) Yanıtını SADECE aşağıdaki geçerli JSON formatında ver, başına veya sonuna başka metin ekleme:\n"
+        "reklam/iş temini dili olmadan, doğal ve bilgilendirici bağlamda geçsin (400-500 kelime, <h2> ve <p> etiketleriyle temiz HTML).\n"
+        "6) Yanıtını SADECE aşağıdaki geçerli JSON formatında ver, başına veya sonuna başka metin ekleme:\n"
         '{"gundem_konusu":"Seçilen gündem konusu (kısa)",'
-        '"kart_baslik":"Instagram görseli için çarpıcı, 5-8 kelimelik başlık (şehir adı yok)",'
-        '"daire_ve_karar_no":"Örn: Yargıtay 9. Hukuk Dairesi | Emsal İçtihat",'
-        '"kart_ozet":"Görselin ortasında görünecek, imla hatasız ve net 2-3 cümlelik karar özeti (maksimum 260 karakter, şehir adı yok)",'
-        '"instagram_caption":"Instagram açıklaması (şehir/ilçe adı ve şehir hashtagi KESİNLİKLE yok): Gündem bağlantısı + olay özeti + Yargıtay gerekçesi + \'Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.\' + 5-7 genel hukuk hashtagi",'
+        '"kategori":"Kısa hukuk dalı (Örn: İş Hukuku, Kira Hukuku, Ceza Hukuku, Tüketici Hukuku, Aile Hukuku, Trafik Hukuku, Bilişim Hukuku)",'
+        '"kart_baslik":"Ciddi, merak uyandıran somut hukuki soru veya ilke başlığı (5-9 kelime, şehir adı yok)",'
+        '"daire_ve_karar_no":"Örn: Yargıtay 9. Hukuk Dairesi | Yerleşik İçtihat",'
+        '"kart_ozet":"Yargıtay\'ın somut kuralını ve sınırını anlatan imla hatasız 2 cümle (maks. 230 karakter, AI klişesi ve şehir adı yok)",'
+        '"pratik_sonuc":"Vatandaş için 1-2 cümlelik net, somut ve objektif pratik bilgi (maks. 175 karakter, reklam/yönlendirme ve şehir adı yok)",'
+        '"instagram_caption":"Okunaklı 3 kısa paragraf (şehir/ilçe adı, reklam ve etkileşim dilenciliği KESİNLİKLE yok): 1) Gündem olayı 2) Yargıtay\'ın somut gerekçesi ve ölçütü 3) Pratik hukuki çerçeve + \'Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.\' + 5-7 genel hukuk hashtagi",'
         '"kaynak_url":"https://karararama.yargitay.gov.tr",'
-        '"blog_baslik":"SEO uyumlu makale başlığı (60-75 karakter)",'
+        '"blog_baslik":"SEO uyumlu bilgilendirici makale başlığı (60-75 karakter)",'
         '"blog_kategori":"Örn: İş Hukuku, Kira Hukuku, Ceza Hukuku, Aile Hukuku, Tüketici Hukuku",'
-        '"blog_ozet":"Makale için 2 cümlelik SEO özeti (maksimum 220 karakter)",'
-        '"blog_html":"<h2>...</h2><p>...</p>... (400-500 kelimelik tam SEO makalesi, Kocaeli/Gebze/İzmit/Kartepe sadece burada geçecek, sonunda yalnızca \'Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.\' notu)"}'
+        '"blog_ozet":"Makale için 2 cümlelik net SEO özeti (maks. 220 karakter)",'
+        '"blog_html":"<h2>...</h2><p>...</p>... (400-500 kelimelik tam bilgilendirici SEO makalesi, Kocaeli/Gebze/İzmit/Kartepe sadece burada ve reklamsız geçecek, sonunda yalnızca \'Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.\' notu)"}'
     )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -163,45 +179,87 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
             raise RuntimeError(f"Gemini JSON çıktısında eksik alan: {field}")
 
     data.setdefault("kaynak_url", "https://karararama.yargitay.gov.tr")
-    data.setdefault("blog_kategori", "Hukuk")
+    data.setdefault("blog_kategori", data.get("kategori") or "Hukuk")
+    data.setdefault("kategori", data.get("blog_kategori") or "Hukuk")
+    data.setdefault("pratik_sonuc", data["kart_ozet"][:175])
     data.setdefault("blog_ozet", data["kart_ozet"][:220])
     return data
 
 
-def render_card_png(content: dict, png_path: Path) -> None:
-    print("3/7 HTML kartı 1080x1350 PNG görsele çevriliyor (Playwright)...")
+def render_media_frames(content: dict, card_png: Path, hook_png: Path, detail_png: Path) -> None:
+    """Blog kapak kartını (1080x1350) ve 2 sahneli Reels karelerini (1080x1920) üretir."""
+    print("3/7 Kart (1080x1350) ve 2 sahneli Reels kareleri (1080x1920) üretiliyor (Playwright)...")
     sayfa_adi = os.getenv("IG_HANDLE", DEFAULT_IG_HANDLE).strip() or DEFAULT_IG_HANDLE
-    html_str = render_card_html(
+
+    card_html = render_card_html(
         kart_baslik=content["kart_baslik"],
         daire_ve_karar_no=content["daire_ve_karar_no"],
         kart_ozet=content["kart_ozet"],
+        pratik_sonuc=content["pratik_sonuc"],
+        kategori=content["kategori"],
         sayfa_adi=sayfa_adi,
     )
-    png_path.parent.mkdir(parents=True, exist_ok=True)
+    hook_html = render_reels_hook_html(
+        kart_baslik=content["kart_baslik"],
+        kategori=content["kategori"],
+        sayfa_adi=sayfa_adi,
+    )
+    detail_html = render_reels_detail_html(
+        kart_baslik=content["kart_baslik"],
+        daire_ve_karar_no=content["daire_ve_karar_no"],
+        kart_ozet=content["kart_ozet"],
+        pratik_sonuc=content["pratik_sonuc"],
+        kategori=content["kategori"],
+        sayfa_adi=sayfa_adi,
+    )
+
+    card_png.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1080, "height": 1350}, device_scale_factor=1)
-        page.set_content(html_str, wait_until="load")
-        page.screenshot(path=str(png_path), full_page=False)
+
+        page_card = browser.new_page(viewport={"width": 1080, "height": 1350}, device_scale_factor=1)
+        page_card.set_content(card_html, wait_until="load")
+        page_card.screenshot(path=str(card_png), full_page=False)
+        page_card.close()
+
+        page_reels = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
+        page_reels.set_content(hook_html, wait_until="load")
+        page_reels.screenshot(path=str(hook_png), full_page=False)
+
+        page_reels.set_content(detail_html, wait_until="load")
+        page_reels.screenshot(path=str(detail_png), full_page=False)
+        page_reels.close()
+
         browser.close()
 
 
-def render_reels_mp4(png_path: Path, mp4_path: Path) -> None:
-    print("4/7 1080x1920 Reels videosu üretiliyor (FFmpeg)...")
+def render_reels_mp4(hook_png: Path, detail_png: Path, mp4_path: Path) -> None:
+    """2 sahneli (kanca -> yumuşak geçiş -> karar kartı) + altın süre çubuklu 1080x1920 Reels üretir."""
+    print("4/7 2 sahneli 1080x1920 dinamik Reels videosu üretiliyor (FFmpeg)...")
     if not AUDIO_FILE.exists():
         raise RuntimeError(f"Fon müziği dosyası bulunamadı: {AUDIO_FILE}")
 
     mp4_path.parent.mkdir(parents=True, exist_ok=True)
+    filter_complex = (
+        "[0:v]scale=1080:1920,format=yuv420p,setsar=1[v0];"
+        "[1:v]scale=1080:1920,format=yuv420p,setsar=1[v1];"
+        "[v0][v1]xfade=transition=fade:duration=0.5:offset=3.2[main];"
+        f"color=c=#d4af37:s=1080x8:r=30:d={REELS_DURATION_SECONDS}[bar];"
+        f"[main][bar]overlay=x='-W+(W*t/{REELS_DURATION_SECONDS})':y=0:shortest=1,format=yuv420p[v]"
+    )
     cmd = [
         "ffmpeg",
         "-y",
-        "-loop", "1",
-        "-i", str(png_path),
+        "-loop", "1", "-t", "3.7", "-framerate", "30", "-i", str(hook_png),
+        "-loop", "1", "-t", "8.8", "-framerate", "30", "-i", str(detail_png),
         "-i", str(AUDIO_FILE),
+        "-filter_complex", filter_complex,
+        "-map", "[v]",
+        "-map", "2:a",
         "-t", str(REELS_DURATION_SECONDS),
-        "-vf", "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#0b1628,format=yuv420p",
         "-c:v", "libx264",
-        "-tune", "stillimage",
+        "-preset", "medium",
+        "-crf", "22",
         "-r", "30",
         "-c:a", "aac",
         "-b:a", "128k",
@@ -386,31 +444,39 @@ def publish_blog_article(content: dict, image_url: str) -> str:
 def main() -> None:
     dry_run = os.getenv("DRY_RUN", "false").strip().lower() == "true"
     today_slug = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    png_path = OUTPUT_DIR / f"card-{today_slug}.png"
+    card_png = OUTPUT_DIR / f"card-{today_slug}.png"
+    hook_png = OUTPUT_DIR / f"hook-{today_slug}.png"
+    detail_png = OUTPUT_DIR / f"detail-{today_slug}.png"
     mp4_path = OUTPUT_DIR / f"reels-{today_slug}.mp4"
 
     published = load_published_topics()
-    recent_topics = [f"{row['topic']} ({row['cardTitle']})" if row.get("cardTitle") else row["topic"] for row in published if row.get("topic")]
+    recent_topics = [
+        f"{row['topic']} ({row['cardTitle']})" if row.get("cardTitle") else row["topic"]
+        for row in published
+        if row.get("topic")
+    ]
 
     basliklar = fetch_rss_headlines(limit=15)
     content = generate_legal_content(basliklar, recent_topics)
-    print(f"Seçilen konu: {content['gundem_konusu']}")
+    print(f"Seçilen konu: {content['gundem_konusu']} | Kategori: {content['kategori']}")
+    print(f"Kart başlığı: {content['kart_baslik']}")
+    print(f"Pratik sonuç: {content['pratik_sonuc']}")
 
-    render_card_png(content, png_path)
-    render_reels_mp4(png_path, mp4_path)
+    render_media_frames(content, card_png, hook_png, detail_png)
+    render_reels_mp4(hook_png, detail_png, mp4_path)
 
     if dry_run:
         print("DRY_RUN=true olduğu için Cloudinary / Telegram / Instagram / Web adımları atlandı.")
-        print(f"Üretilen dosyalar: {png_path} ve {mp4_path}")
+        print(f"Üretilen dosyalar: {card_png}, {hook_png}, {detail_png}, {mp4_path}")
         return
 
     print("5/7 Görsel ve video Cloudinary'ye yükleniyor...")
-    image_url = upload_to_cloudinary(png_path, "image", "hukuk-bot/cards", f"card-{today_slug}")
+    image_url = upload_to_cloudinary(card_png, "image", "hukuk-bot/cards", f"card-{today_slug}")
     video_url = upload_to_cloudinary(mp4_path, "video", "hukuk-bot/reels", f"reels-{today_slug}")
     print(f"Cloudinary görsel: {image_url}")
     print(f"Cloudinary video: {video_url}")
 
-    send_telegram_preview(png_path, content)
+    send_telegram_preview(card_png, content)
     instagram_media_id = publish_instagram_reels(video_url, content["instagram_caption"])
     blog_url = publish_blog_article(content, image_url)
 
