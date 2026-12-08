@@ -87,7 +87,7 @@ def _tr_lower(text: str) -> str:
 
 
 def fix_turkish_title(title: str) -> str:
-    """Başlıklardaki soru ekleri ve bağlaçları Türkçe imla kurallarına göre düzeltir."""
+    """Başlıklardaki soru ekleri, bağlaçlar ve çift soru kalıplarını Türkçe imlaya göre düzeltir."""
     fixed = str(title).strip()
     fixed = re.sub(
         r"(?<=\s)(Mı|Mi|Mu|Mü|Mıdır|Midir|Mudur|Müdür|Mısınız|Misiniz)(?=[\s\?!.,]|$)",
@@ -99,6 +99,9 @@ def fix_turkish_title(title: str) -> str:
         lambda m: _tr_lower(m.group(1)),
         fixed,
     )
+    # "Hangi ... mi?" / "Nasıl ... mı?" gibi çift soru eki hatalarını temizle
+    if re.search(r"\b(hangi|nasıl|nelerdir|nedir|neden|niçin|kaç|kimler|nerede)\b", _tr_lower(fixed)):
+        fixed = re.sub(r"\s+(mı|mi|mu|mü)\s*\?$", "?", fixed)
     return fixed
 
 
@@ -189,7 +192,8 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         "- 'Hukuki açıdan titizlikle incelenmektedir', 'yasal güvence altındadır', 'önem arz etmektedir', "
         "'esas alınır' gibi içi boş genel geçer kalıplar YASAK.\n"
         "- kart_baslik: Ders başlığı gibi sıkıcı olmasın; avukatlık ciddiyetini koruyan, okuyanın cevabını merak "
-        "edeceği somut bir hukuki soru veya çarpıcı hukuki ilke olsun (5-9 kelime; soru ekleri 'mı/mi/mu/mü' mutlaka küçük harfle yazılsın; ör. 'Fazla Mesai Ücreti Maaşa Dahil Edilebilir mi?').\n"
+        "edeceği doğal Türkçe bir hukuki soru veya net kural olsun (5-9 kelime; 'Hangi/Nasıl/Nedir/Nelerdir' ile "
+        "kurulan sorularda asla 'mı/mi/mu/mü' ekleme; tek soru yapısı kur, soru eki kullanılırsa küçük harfle yaz).\n"
         "- kart_ozet: Yargıtay'ın bu konudaki somut kuralını ve hukuki sınırını net anlatan 2 cümle (maks. 230 karakter).\n"
         "- pratik_sonuc: kart_ozet'teki cümleyi TEKRAR ETME! Üstte genel kuralı verdin; burada ise bunun vatandaşa yansıyan somut istisnasını, süresini, ispat şartını veya pratik sonucunu yaz (1-2 cümle, maks. 175 karakter, reklam/yönlendirme yok).\n"
         "5) ŞEHİR / İLÇE AYRIMI VE WEB MAKALESİ KALİTESİ:\n"
@@ -340,15 +344,15 @@ def render_reels_mp4(hook_png: Path, detail_png: Path, mp4_path: Path) -> None:
     filter_complex = (
         "[0:v]scale=1080:1920,format=yuv420p,setsar=1[v0];"
         "[1:v]scale=1080:1920,format=yuv420p,setsar=1[v1];"
-        "[v0][v1]xfade=transition=fade:duration=0.5:offset=3.2[main];"
+        "[v0][v1]xfade=transition=fade:duration=0.45:offset=2.2[main];"
         f"color=c=#d4af37:s=1080x8:r=30:d={REELS_DURATION_SECONDS}[bar];"
         f"[main][bar]overlay=x='-W+(W*t/{REELS_DURATION_SECONDS})':y=0:shortest=1,format=yuv420p[v]"
     )
     cmd = [
         "ffmpeg",
         "-y",
-        "-loop", "1", "-t", "3.7", "-framerate", "30", "-i", str(hook_png),
-        "-loop", "1", "-t", "8.8", "-framerate", "30", "-i", str(detail_png),
+        "-loop", "1", "-t", "2.65", "-framerate", "30", "-i", str(hook_png),
+        "-loop", "1", "-t", "9.8", "-framerate", "30", "-i", str(detail_png),
         "-i", str(AUDIO_FILE),
         "-filter_complex", filter_complex,
         "-map", "[v]",

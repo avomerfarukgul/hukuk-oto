@@ -218,13 +218,13 @@ def render_reels_hook_html(
     height: 1920px;
     position: relative;
     overflow: hidden;
-    background: radial-gradient(circle at 50% 28%, #1a3760 0%, #0c1b33 55%, #060e1c 100%);
+    background: radial-gradient(circle at 50% 35%, #1a3760 0%, #0c1b33 55%, #060e1c 100%);
     color: #f8fafc;
     font-family: 'Liberation Serif', 'DejaVu Serif', Georgia, 'Times New Roman', serif;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    padding: 230px 110px 330px 90px;
+    justify-content: center;
+    padding: 340px 100px 360px 90px;
   }}
   .watermark {{
     position: absolute;
@@ -236,14 +236,16 @@ def render_reels_hook_html(
     opacity: 0.045;
     pointer-events: none;
   }}
-  .top-block {{
+  .center-block {{
     position: relative;
     z-index: 2;
     display: flex;
-    align-items: center;
-    gap: 20px;
+    flex-direction: column;
+    gap: 38px;
   }}
   .cat-badge {{
+    display: inline-block;
+    width: fit-content;
     font-family: 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
     font-size: 24px;
     font-weight: 700;
@@ -254,15 +256,8 @@ def render_reels_hook_html(
     padding: 12px 28px;
     border-radius: 999px;
   }}
-  .center-block {{
-    position: relative;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    gap: 44px;
-  }}
   h1 {{
-    font-size: 74px;
+    font-size: 72px;
     line-height: 1.18;
     color: #ffffff;
     letter-spacing: -0.6px;
@@ -281,27 +276,25 @@ def render_reels_hook_html(
     letter-spacing: 0.5px;
   }}
   .footer {{
-    position: relative;
-    z-index: 2;
+    margin-top: 28px;
     font-family: 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
-    font-size: 28px;
+    font-size: 26px;
     font-weight: 700;
     color: #d4af37;
     letter-spacing: 0.5px;
+    opacity: 0.92;
   }}
 </style>
 </head>
 <body>
   {_WATERMARK_SVG}
-  <div class="top-block">
-    <div class="cat-badge">{kat}</div>
-  </div>
   <div class="center-block">
+    <div class="cat-badge">{kat}</div>
     <h1>{baslik}</h1>
     <div class="gold-bar"></div>
     <div class="sub-prompt">Yargıtay yerleşik içtihadı ne diyor?</div>
+    <div class="footer">{marka}</div>
   </div>
-  <div class="footer">{marka}</div>
 </body>
 </html>
 """
