@@ -469,3 +469,141 @@ def render_reels_detail_html(
 </body>
 </html>
 """
+
+
+def render_blog_cover_html(
+    blog_baslik: str,
+    daire_ve_karar_no: str,
+    kategori: str = "Hukuk",
+    site_adi: str = "gulavukatlik.com",
+) -> str:
+    """1200x675 (16:9) gulavukatlik.com makale kapağı (liste, detay ve og:image için kesilmesiz)."""
+    baslik = html.escape(str(blog_baslik))
+    daire = html.escape(str(daire_ve_karar_no))
+    kat = html.escape(_tr_upper(kategori or "Hukuk"))
+    site = html.escape(str(site_adi))
+
+    return f"""<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    width: 1200px;
+    height: 675px;
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(circle at 82% 24%, #1b3860 0%, #0d1d36 55%, #07101f 100%);
+    color: #f8fafc;
+    font-family: 'Liberation Serif', 'DejaVu Serif', Georgia, 'Times New Roman', serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 54px 72px;
+  }}
+  .accent-left {{
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 10px;
+    background: linear-gradient(180deg, #d4af37 0%, #f3d77c 50%, #9b7d22 100%);
+  }}
+  .watermark {{
+    position: absolute;
+    right: 36px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 340px;
+    height: 340px;
+    opacity: 0.065;
+    pointer-events: none;
+  }}
+  .top-row {{
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }}
+  .cat-badge {{
+    font-family: 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 2.4px;
+    color: #f3d77c;
+    background: rgba(212, 175, 55, 0.16);
+    border: 1.5px solid rgba(212, 175, 55, 0.55);
+    padding: 9px 22px;
+    border-radius: 999px;
+  }}
+  .brand-top {{
+    font-family: 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: #d4af37;
+  }}
+  .center {{
+    position: relative;
+    z-index: 2;
+    max-width: 920px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }}
+  h1 {{
+    font-size: 50px;
+    line-height: 1.18;
+    color: #ffffff;
+    letter-spacing: -0.4px;
+  }}
+  .daire {{
+    display: inline-block;
+    width: fit-content;
+    background: rgba(212, 175, 55, 0.12);
+    border-left: 5px solid #d4af37;
+    padding: 13px 22px;
+    font-family: 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
+    font-size: 21px;
+    font-weight: 700;
+    color: #f3d77c;
+  }}
+  .footer {{
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid rgba(255,255,255,0.16);
+    padding-top: 18px;
+    font-family: 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
+    font-size: 19px;
+    color: #94a3b8;
+  }}
+  .site {{
+    color: #d4af37;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }}
+</style>
+</head>
+<body>
+  <div class="accent-left"></div>
+  {_WATERMARK_SVG}
+  <div class="top-row">
+    <div class="cat-badge">{kat}</div>
+    <div class="brand-top">GÜL HUKUK • HUKUKİ BİLGİLENDİRME</div>
+  </div>
+  <div class="center">
+    <h1>{baslik}</h1>
+    <div class="daire">{daire}</div>
+  </div>
+  <div class="footer">
+    <span>Mevzuat ve Yargıtay İçtihatları Işığında</span>
+    <span class="site">{site}</span>
+  </div>
+</body>
+</html>
+"""

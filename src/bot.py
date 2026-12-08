@@ -12,7 +12,12 @@ from pathlib import Path
 import requests
 from playwright.sync_api import sync_playwright
 
-from template import render_card_html, render_reels_detail_html, render_reels_hook_html
+from template import (
+    render_blog_cover_html,
+    render_card_html,
+    render_reels_detail_html,
+    render_reels_hook_html,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT_DIR / "data" / "published_topics.json"
@@ -187,29 +192,37 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         "edeceği somut bir hukuki soru veya çarpıcı hukuki ilke olsun (5-9 kelime; soru ekleri 'mı/mi/mu/mü' mutlaka küçük harfle yazılsın; ör. 'Fazla Mesai Ücreti Maaşa Dahil Edilebilir mi?').\n"
         "- kart_ozet: Yargıtay'ın bu konudaki somut kuralını ve hukuki sınırını net anlatan 2 cümle (maks. 230 karakter).\n"
         "- pratik_sonuc: kart_ozet'teki cümleyi TEKRAR ETME! Üstte genel kuralı verdin; burada ise bunun vatandaşa yansıyan somut istisnasını, süresini, ispat şartını veya pratik sonucunu yaz (1-2 cümle, maks. 175 karakter, reklam/yönlendirme yok).\n"
-        "5) ŞEHİR / İLÇE AYRIMI:\n"
+        "5) ŞEHİR / İLÇE AYRIMI VE WEB MAKALESİ KALİTESİ:\n"
         "- Instagram alanlarında (kart_baslik, kart_ozet, pratik_sonuc, instagram_caption ve hashtaglerde) "
         "KESİNLİKLE şehir veya ilçe adı (Kocaeli, Gebze, İzmit, Kartepe vb.) GEÇMESİN.\n"
-        "- Şehir/ilçe kelimeleri ('Kocaeli', 'Gebze', 'İzmit', 'Kartepe') SADECE web sitesi makalesinde (blog_html) "
-        "reklam/iş temini dili olmadan, doğal ve bilgilendirici bağlamda geçsin (400-500 kelime, <h2> ve <p> etiketleriyle temiz HTML).\n"
+        "- Web sitesi makalesi (blog_html) 650-850 kelime uzunluğunda, kapsamlı ve öğretici olsun: "
+        "3-4 adet net <h2> alt başlık, kesin emin olduğun ilgili kanun maddeleri (ör. 4857 sayılı İş Kanunu, "
+        "6098 sayılı TBK, 5237 sayılı TCK, 6502 sayılı TKHK vb. — emin olmadığın madde numarasını uydurma), "
+        "hızlı okuma için madde işaretli (<ul><li>) özet ve en altta <h2>Sıkça Sorulan Sorular</h2> altında "
+        "2-3 kısa soru-cevap (<h3> ve <p>) içersin.\n"
+        "- Yerel SEO (yapay doldurma YASAK): 'Kocaeli' (ve yalnızca doğal oturuyorsa en fazla 1 ilçe, ör. Gebze veya İzmit) "
+        "tüm makale boyunca EN FAZLA 1-2 kez, tek bir cümlede 4 ilçeyi art arda saymadan, reklam/iş temini dili olmadan doğal bağlamda geçsin.\n"
         "6) Yanıtını SADECE aşağıdaki geçerli JSON formatında ver, başına veya sonuna başka metin ekleme:\n"
         '{"gundem_konusu":"Seçilen gündem konusu (kısa)",'
         '"kategori":"Kısa hukuk dalı (Örn: İş Hukuku, Kira Hukuku, Ceza Hukuku, Tüketici Hukuku, Aile Hukuku, Trafik Hukuku, Bilişim Hukuku)",'
         '"kart_baslik":"Ciddi, merak uyandıran somut hukuki soru veya ilke başlığı (5-9 kelime, şehir adı yok)",'
         '"daire_ve_karar_no":"Örn: Yargıtay 9. Hukuk Dairesi | Yerleşik İçtihat",'
-        '"kart_ozet":"Yargıtay\'ın somut kuralını ve sınırını anlatan imla hatasız 2 cümle (maks. 230 karakter, AI klişesi ve şehir adı yok)",'
-        '"pratik_sonuc":"Vatandaş için 1-2 cümlelik net, somut ve objektif pratik bilgi (maks. 175 karakter, reklam/yönlendirme ve şehir adı yok)",'
+        '"kart_ozet":"Yargıtay\'ın somut kuralını ve hukuki sınırını anlatan imla hatasız 2 cümle (maks. 230 karakter, AI klişesi ve şehir adı yok)",'
+        '"pratik_sonuc":"Vatandaş için kart_ozet\'i tekrar etmeyen 1-2 cümlelik net istisna/süre/ispat/pratik bilgi (maks. 175 karakter, reklam/yönlendirme ve şehir adı yok)",'
         '"instagram_caption":"Okunaklı 3 kısa paragraf (şehir/ilçe adı, reklam ve etkileşim dilenciliği KESİNLİKLE yok): 1) Gündem olayı 2) Yargıtay\'ın somut gerekçesi ve ölçütü 3) Pratik hukuki çerçeve + \'Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.\' + 5-7 genel hukuk hashtagi",'
         '"kaynak_url":"https://karararama.yargitay.gov.tr",'
-        '"blog_baslik":"SEO uyumlu bilgilendirici makale başlığı (60-75 karakter)",'
+        '"blog_baslik":"SEO uyumlu bilgilendirici makale başlığı (55-72 karakter, soru ekleri küçük harfle)",'
         '"blog_kategori":"Örn: İş Hukuku, Kira Hukuku, Ceza Hukuku, Aile Hukuku, Tüketici Hukuku",'
         '"blog_ozet":"Makale için 2 cümlelik net SEO özeti (maks. 220 karakter)",'
-        '"blog_html":"<h2>...</h2><p>...</p>... (400-500 kelimelik tam bilgilendirici SEO makalesi, Kocaeli/Gebze/İzmit/Kartepe sadece burada ve reklamsız geçecek, sonunda yalnızca \'Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.\' notu)"}'
+        '"blog_html":"<h2>...</h2><p>...</p><ul><li>...</li></ul><h2>Sıkça Sorulan Sorular</h2><h3>...</h3><p>...</p>... (650-850 kelimelik tam bilgilendirici SEO makalesi, Kocaeli en fazla 1-2 kez doğal bağlamda ve reklamsız geçecek, sonunda yalnızca \'Bu yazı genel hukuki bilgilendirme amaçlıdır; somut olaylara ilişkin hukuki mütalaa niteliği taşımaz.\' notu)"}'
     )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = {
-        "generationConfig": {"responseMimeType": "application/json"},
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "maxOutputTokens": 4096,
+        },
         "contents": [{"parts": [{"text": prompt}]}],
     }
     resp = http_request_with_retry(
@@ -245,6 +258,7 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
             raise RuntimeError(f"Gemini JSON çıktısında eksik alan: {field}")
 
     data["kart_baslik"] = fix_turkish_title(data["kart_baslik"])
+    data["blog_baslik"] = fix_turkish_title(data["blog_baslik"])
     data.setdefault("kaynak_url", "https://karararama.yargitay.gov.tr")
     data.setdefault("blog_kategori", data.get("kategori") or "Hukuk")
     data.setdefault("kategori", data.get("blog_kategori") or "Hukuk")
@@ -253,9 +267,15 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
     return data
 
 
-def render_media_frames(content: dict, card_png: Path, hook_png: Path, detail_png: Path) -> None:
-    """Blog kapak kartını (1080x1350) ve 2 sahneli Reels karelerini (1080x1920) üretir."""
-    print("3/7 Kart (1080x1350) ve 2 sahneli Reels kareleri (1080x1920) üretiliyor (Playwright)...")
+def render_media_frames(
+    content: dict,
+    card_png: Path,
+    blog_cover_png: Path,
+    hook_png: Path,
+    detail_png: Path,
+) -> None:
+    """Telegram kartı (1080x1350), Web 16:9 kapağı (1200x675) ve 2 sahneli Reels karelerini (1080x1920) üretir."""
+    print("3/7 Telegram kartı, 16:9 Web kapağı ve 2 sahneli Reels kareleri üretiliyor (Playwright)...")
     sayfa_adi = os.getenv("IG_HANDLE", DEFAULT_IG_HANDLE).strip() or DEFAULT_IG_HANDLE
 
     card_html = render_card_html(
@@ -265,6 +285,11 @@ def render_media_frames(content: dict, card_png: Path, hook_png: Path, detail_pn
         pratik_sonuc=content["pratik_sonuc"],
         kategori=content["kategori"],
         sayfa_adi=sayfa_adi,
+    )
+    blog_cover_html = render_blog_cover_html(
+        blog_baslik=content["blog_baslik"],
+        daire_ve_karar_no=content["daire_ve_karar_no"],
+        kategori=content["kategori"],
     )
     hook_html = render_reels_hook_html(
         kart_baslik=content["kart_baslik"],
@@ -288,6 +313,11 @@ def render_media_frames(content: dict, card_png: Path, hook_png: Path, detail_pn
         page_card.set_content(card_html, wait_until="load")
         page_card.screenshot(path=str(card_png), full_page=False)
         page_card.close()
+
+        page_blog = browser.new_page(viewport={"width": 1200, "height": 675}, device_scale_factor=1)
+        page_blog.set_content(blog_cover_html, wait_until="load")
+        page_blog.screenshot(path=str(blog_cover_png), full_page=False)
+        page_blog.close()
 
         page_reels = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
         page_reels.set_content(hook_html, wait_until="load")
@@ -512,6 +542,7 @@ def main() -> None:
     dry_run = os.getenv("DRY_RUN", "false").strip().lower() == "true"
     today_slug = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     card_png = OUTPUT_DIR / f"card-{today_slug}.png"
+    blog_cover_png = OUTPUT_DIR / f"blog-cover-{today_slug}.png"
     hook_png = OUTPUT_DIR / f"hook-{today_slug}.png"
     detail_png = OUTPUT_DIR / f"detail-{today_slug}.png"
     mp4_path = OUTPUT_DIR / f"reels-{today_slug}.mp4"
@@ -525,27 +556,31 @@ def main() -> None:
 
     basliklar = fetch_rss_headlines(recent_topics, limit=15)
     content = generate_legal_content(basliklar, recent_topics)
+    blog_words = len(re.sub(r"<[^>]+>", " ", content["blog_html"]).split())
     print(f"Seçilen konu: {content['gundem_konusu']} | Kategori: {content['kategori']}")
     print(f"Kart başlığı: {content['kart_baslik']}")
     print(f"Pratik sonuç: {content['pratik_sonuc']}")
+    print(f"Web makale başlığı: {content['blog_baslik']} ({blog_words} kelime)")
 
-    render_media_frames(content, card_png, hook_png, detail_png)
+    render_media_frames(content, card_png, blog_cover_png, hook_png, detail_png)
     render_reels_mp4(hook_png, detail_png, mp4_path)
 
     if dry_run:
+        # Test incelemesi için üretilen makale HTML'ini de kaydet
+        (OUTPUT_DIR / f"blog-{today_slug}.html").write_text(content["blog_html"], encoding="utf-8")
         print("DRY_RUN=true olduğu için Cloudinary / Telegram / Instagram / Web adımları atlandı.")
-        print(f"Üretilen dosyalar: {card_png}, {hook_png}, {detail_png}, {mp4_path}")
+        print(f"Üretilen dosyalar: {card_png}, {blog_cover_png}, {hook_png}, {detail_png}, {mp4_path}")
         return
 
-    print("5/7 Görsel ve video Cloudinary'ye yükleniyor...")
-    image_url = upload_to_cloudinary(card_png, "image", "hukuk-bot/cards", f"card-{today_slug}")
+    print("5/7 Görseller ve video Cloudinary'ye yükleniyor...")
+    blog_image_url = upload_to_cloudinary(blog_cover_png, "image", "hukuk-bot/blog-covers", f"blog-{today_slug}")
     video_url = upload_to_cloudinary(mp4_path, "video", "hukuk-bot/reels", f"reels-{today_slug}")
-    print(f"Cloudinary görsel: {image_url}")
-    print(f"Cloudinary video: {video_url}")
+    print(f"Cloudinary web kapağı (16:9): {blog_image_url}")
+    print(f"Cloudinary Reels video: {video_url}")
 
     send_telegram_preview(card_png, content)
     instagram_media_id = publish_instagram_reels(video_url, content["instagram_caption"])
-    blog_url = publish_blog_article(content, image_url)
+    blog_url = publish_blog_article(content, blog_image_url)
 
     save_published_topic(
         {
@@ -555,7 +590,7 @@ def main() -> None:
             "blogTitle": content["blog_baslik"],
             "blogUrl": blog_url,
             "instagramMediaId": instagram_media_id,
-            "imageUrl": image_url,
+            "imageUrl": blog_image_url,
         }
     )
     print("Tüm adımlar başarıyla tamamlandı ve konu arşive kaydedildi.")
