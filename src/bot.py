@@ -1,4 +1,5 @@
 import hashlib
+import html
 import json
 import os
 import re
@@ -218,7 +219,9 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         '"blog_baslik":"SEO uyumlu bilgilendirici makale başlığı (55-72 karakter, soru ekleri küçük harfle)",'
         '"blog_kategori":"Örn: İş Hukuku, Kira Hukuku, Ceza Hukuku, Aile Hukuku, Tüketici Hukuku",'
         '"blog_ozet":"Makale için 2 cümlelik net SEO özeti (maks. 220 karakter)",'
-        '"blog_html":"<h2>...</h2><p>...</p><ul><li>...</li></ul><h2>Sıkça Sorulan Sorular</h2><h3>...</h3><p>...</p>... (650-850 kelimelik tam bilgilendirici SEO makalesi, Kocaeli en fazla 1-2 kez doğal bağlamda ve reklamsız geçecek, sonunda yalnızca \'Bu yazı genel hukuki bilgilendirme amaçlıdır; somut olaylara ilişkin hukuki mütalaa niteliği taşımaz.\' notu)"}'
+        '"blog_html":"<h2>...</h2><p>...</p><ul><li>...</li></ul><h2>Sıkça Sorulan Sorular</h2><h3>...</h3><p>...</p>... (650-850 kelimelik tam bilgilendirici SEO makalesi, Kocaeli en fazla 1-2 kez doğal bağlamda ve reklamsız geçecek, sonunda yalnızca \'Bu yazı genel hukuki bilgilendirme amaçlıdır; somut olaylara ilişkin hukuki mütalaa niteliği taşımaz.\' notu)",'
+        '"x_tweet_1":"X (Twitter) 1. ana tweet (maks. 260 karakter, LİNK YOK, HASHTAG YOK, ŞEHİR ADI YOK): Gündemdeki bu olayı sade, doğal ve akıcı Türkçe ile anlatan, robotik durmayan, TBB Reklam Yasağına tam uyumlu 2-3 cümlelik dikkat çekici hukuki tespit",'
+        '"x_tweet_2":"X (Twitter) 2. tweet yanıtı (maks. 260 karakter, LİNK YOK, HASHTAG YOK, ŞEHİR ADI YOK): Yargıtay\'ın bu konudaki somut kuralı ve herkesin bilmediği pratik istisna/sınır (sade, doğal dil, reklam/yönlendirme yok)"}'
     )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -268,6 +271,8 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
     data.setdefault("kategori", data.get("blog_kategori") or "Hukuk")
     data.setdefault("pratik_sonuc", data["kart_ozet"][:175])
     data.setdefault("blog_ozet", data["kart_ozet"][:220])
+    data.setdefault("x_tweet_1", f"{data['kart_baslik']}\n\n{data['kart_ozet']}"[:265])
+    data.setdefault("x_tweet_2", data["pratik_sonuc"][:265])
     return data
 
 
@@ -439,6 +444,46 @@ def send_telegram_preview(png_path: Path, content: dict) -> None:
         print(f"[Uyarı] Telegram önizleme gönderilemedi (akış devam ediyor): {exc}")
 
 
+def send_telegram_x_draft(content: dict, blog_url: str) -> None:
+    """X (Twitter) için tek dokunuşla kopyalanabilir 3'lü flood taslağını Telegram'a gönderir."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        return
+
+    t1 = str(content.get("x_tweet_1", "")).strip()[:275]
+    t2 = str(content.get("x_tweet_2", "")).strip()[:275]
+    link_satiri = blog_url or "https://gulavukatlik.com/makaleler/"
+    t3 = (
+        f"Konunun mevzuat dayanakları ve sıkça sorulan sorular:\n{link_satiri}\n\n"
+        "Genel hukuki bilgilendirme amaçlıdır; hukuki mütalaa niteliği taşımaz."
+    )
+
+    msg_html = (
+        "<b>🐦 X (Twitter) İçin Hazır 3'lü Flood</b>\n"
+        "<i>(Her kutuya tek dokunuşla kopyalayıp sırayla paylaşabilirsin)</i>\n\n"
+        f"<b>1️⃣ Ana Tweet (Linksiz — yüksek erişim):</b>\n<pre>{html.escape(t1)}</pre>\n\n"
+        f"<b>2️⃣ Yanıt 1 (Yargıtay kuralı):</b>\n<pre>{html.escape(t2)}</pre>\n\n"
+        f"<b>3️⃣ Yanıt 2 (Makale linki):</b>\n<pre>{html.escape(t3)}</pre>"
+    )
+
+    try:
+        http_request_with_retry(
+            "POST",
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={
+                "chat_id": chat_id,
+                "text": msg_html,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            },
+            timeout=30,
+        )
+        print("Telegram'a hazır X (Twitter) 3'lü flood taslağı gönderildi.")
+    except Exception as exc:
+        print(f"[Uyarı] Telegram X taslağı gönderilemedi (akış devam ediyor): {exc}")
+
+
 def send_telegram_error(error_message: str) -> None:
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
@@ -585,6 +630,7 @@ def main() -> None:
     send_telegram_preview(card_png, content)
     instagram_media_id = publish_instagram_reels(video_url, content["instagram_caption"])
     blog_url = publish_blog_article(content, blog_image_url)
+    send_telegram_x_draft(content, blog_url)
 
     save_published_topic(
         {
