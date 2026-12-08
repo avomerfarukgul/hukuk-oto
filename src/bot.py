@@ -88,10 +88,10 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
 
     tekrar_kurali = ""
     if recent_topics:
-        liste = "\n- ".join(recent_topics[:14])
+        liste = "\n- ".join(recent_topics[:30])
         tekrar_kurali = (
             "\n\nDAHA ÖNCE PAYLAŞILAN KONULAR "
-            "(bunları veya aynı olayı KESİNLİKLE tekrar seçme):\n- "
+            "(bunları, aynı olayı VEYA aynı ana hukuk temasını/başlığını KESİNLİKLE tekrar seçme):\n- "
             + liste
         )
 
@@ -390,7 +390,7 @@ def main() -> None:
     mp4_path = OUTPUT_DIR / f"reels-{today_slug}.mp4"
 
     published = load_published_topics()
-    recent_topics = [row["topic"] for row in published if row.get("topic")]
+    recent_topics = [f"{row['topic']} ({row['cardTitle']})" if row.get("cardTitle") else row["topic"] for row in published if row.get("topic")]
 
     basliklar = fetch_rss_headlines(limit=15)
     content = generate_legal_content(basliklar, recent_topics)
