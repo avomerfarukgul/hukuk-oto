@@ -44,9 +44,8 @@ def http_request_with_retry(method: str, url: str, retries: int = 3, delay: int 
     for attempt in range(1, retries + 1):
         try:
             resp = requests.request(method, url, timeout=timeout, **kwargs)
-            if resp.status_code >= 500 or resp.status_code == 429:
-                raise requests.HTTPError(f"HTTP {resp.status_code}: {resp.text[:300]}", response=resp)
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                raise requests.HTTPError(f"HTTP {resp.status_code}: {resp.text[:500]}", response=resp)
             return resp
         except Exception as exc:
             last_error = exc
