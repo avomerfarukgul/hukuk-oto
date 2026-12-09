@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -62,6 +62,23 @@ def load_published_topics() -> list[dict]:
     with DATA_FILE.open("r", encoding="utf-8") as f:
         data = json.load(f)
     return data if isinstance(data, list) else []
+
+
+def already_published_today(published: list[dict]) -> bool:
+    """Bugün (Türkiye saati UTC+3) içinde zaten yayın yapılmış mı kontrol eder."""
+    tr_tz = timezone(timedelta(hours=3))
+    today_tr = datetime.now(tr_tz).date()
+    for row in published:
+        raw_date = str(row.get("date", "")).strip()
+        if not raw_date:
+            continue
+        try:
+            dt = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+            if dt.astimezone(tr_tz).date() == today_tr:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def save_published_topic(record: dict) -> None:
@@ -235,6 +252,8 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
     resp = http_request_with_retry(
         "POST",
         url,
+        retries=5,
+        delay=10,
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         json=payload,
         timeout=60,
@@ -647,6 +666,7 @@ def publish_blog_article(content: dict, image_url: str) -> str:
 
 def main() -> None:
     dry_run = os.getenv("DRY_RUN", "false").strip().lower() == "true"
+    force_run = os.getenv("FORCE_RUN", "false").strip().lower() == "true"
     today_slug = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     card_png = OUTPUT_DIR / f"card-{today_slug}.png"
     blog_cover_png = OUTPUT_DIR / f"blog-cover-{today_slug}.png"
@@ -655,6 +675,9 @@ def main() -> None:
     mp4_path = OUTPUT_DIR / f"reels-{today_slug}.mp4"
 
     published = load_published_topics()
+    if not dry_run and not force_run and already_published_today(published):
+        print("Bugün (TR tarihiyle) zaten yayın yapılmış. Çift paylaşımı önlemek için atlandı.")
+        return
     recent_topics = [
         f"{row['topic']} ({row['cardTitle']})" if row.get("cardTitle") else row["topic"]
         for row in published
