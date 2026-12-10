@@ -25,7 +25,18 @@ DATA_FILE = ROOT_DIR / "data" / "published_topics.json"
 AUDIO_FILE = ROOT_DIR / "assets" / "ofg-hukuk-fon.mp3"
 OUTPUT_DIR = ROOT_DIR / "output"
 
-RSS_URL = "https://news.google.com/rss?hl=tr&gl=TR&ceid=TR:tr"
+RSS_FEEDS = [
+    ("TRT Haber", "https://www.trthaber.com/sondakika.rss"),
+    ("Anadolu Ajansı", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
+    ("Habertürk", "https://www.haberturk.com/rss/manset.xml"),
+    ("CNN Türk", "https://www.cnnturk.com/feed/rss/turkiye/news"),
+    ("BBC Türkçe", "https://feeds.bbci.co.uk/turkce/rss.xml"),
+    ("Google News", "https://news.google.com/rss?hl=tr&gl=TR&ceid=TR:tr"),
+]
+RSS_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "application/rss+xml, application/xml, text/xml, */*",
+}
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_BLOG_API_URL = "https://gulavukatlik.com/yonetim/api-makale-ekle.php"
 DEFAULT_IG_HANDLE = "@avukatomerfarukgul"
@@ -136,17 +147,39 @@ def _extract_keywords(text: str) -> set[str]:
     return {w[:6] for w in words if w not in _GENERIC_STOPWORDS}
 
 
-def fetch_rss_headlines(recent_topics: list[str], limit: int = 15) -> str:
-    print("1/7 Türkiye gündemi RSS çekiliyor...")
-    resp = http_request_with_retry("GET", RSS_URL, timeout=20)
-    root = ET.fromstring(resp.content)
+def fetch_rss_headlines(recent_topics: list[str], limit: int = 18) -> str:
+    print("1/7 Türkiye gündemi çoklu RSS kaynaklarından çekiliyor...")
     all_titles = []
-    for item in root.findall("./channel/item")[:40]:
-        title_el = item.find("title")
-        if title_el is not None and title_el.text:
-            all_titles.append(title_el.text.strip())
+    seen_norm = set()
+    working_sources = 0
+
+    for source_name, url in RSS_FEEDS:
+        try:
+            resp = http_request_with_retry("GET", url, retries=2, delay=3, timeout=15, headers=RSS_HEADERS)
+            root = ET.fromstring(resp.content)
+            items = root.findall(".//item") or root.findall(".//{http://www.w3.org/2005/Atom}entry")
+            added = 0
+            for item in items[:15]:
+                title_el = item.find("title")
+                if title_el is None:
+                    title_el = item.find("{http://www.w3.org/2005/Atom}title")
+                if title_el is not None and title_el.text:
+                    title_text = title_el.text.strip()
+                    norm = _tr_lower(title_text)
+                    if title_text and norm not in seen_norm:
+                        seen_norm.add(norm)
+                        all_titles.append(f"{title_text} ({source_name})")
+                        added += 1
+            if added:
+                working_sources += 1
+                print(f"  {source_name}: {added} başlık alındı.")
+            if working_sources >= 3 and len(all_titles) >= 30:
+                break
+        except Exception as exc:
+            print(f"  [Uyarı] {source_name} RSS atlandı: {exc}")
+
     if not all_titles:
-        raise RuntimeError("Google News RSS kaynağından hiç başlık alınamadı.")
+        raise RuntimeError("Hiçbir Türk haber RSS kaynağından başlık alınamadı.")
 
     # Son 14 paylaşımdaki konu anahtar kelimeleriyle çakışan RSS başlıklarını önceden ele
     recent_kw_sets = [_extract_keywords(t) for t in recent_topics[:14]]
