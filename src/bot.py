@@ -25,6 +25,10 @@ DATA_FILE = ROOT_DIR / "data" / "published_topics.json"
 AUDIO_FILE = ROOT_DIR / "assets" / "ofg-hukuk-fon.mp3"
 OUTPUT_DIR = ROOT_DIR / "output"
 
+X_TRENDS_URLS = [
+    "https://getdaytrends.com/turkey/",
+    "https://trends24.in/turkey/",
+]
 RSS_FEEDS = [
     ("TRT Haber", "https://www.trthaber.com/sondakika.rss"),
     ("Anadolu Ajansı", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
@@ -130,6 +134,9 @@ def fix_turkish_title(title: str) -> str:
     # "Hangi ... mi?" / "Nasıl ... mı?" gibi çift soru eki hatalarını temizle
     if re.search(r"\b(hangi|nasıl|nelerdir|nedir|neden|niçin|kaç|kimler|nerede)\b", _tr_lower(fixed)):
         fixed = re.sub(r"\s+(mı|mi|mu|mü)\s*\?$", "?", fixed)
+    # Soru kelimesiyle bitip soru işareti unutulan başlıkları düzelt
+    if re.search(r"\b(nedir|nelerdir|mıdır|midir|mudur|müdür|mı|mi|mu|mü)$", _tr_lower(fixed)):
+        fixed += "?"
     return fixed
 
 
@@ -147,11 +154,38 @@ def _extract_keywords(text: str) -> set[str]:
     return {w[:6] for w in words if w not in _GENERIC_STOPWORDS}
 
 
-def fetch_rss_headlines(recent_topics: list[str], limit: int = 18) -> str:
-    print("1/7 Türkiye gündemi çoklu RSS kaynaklarından çekiliyor...")
-    all_titles = []
+def fetch_x_turkey_trends(limit: int = 20) -> list[str]:
+    """X (Twitter) Türkiye gündem başlıklarını ücretsiz aynalardan çeker."""
+    for url in X_TRENDS_URLS:
+        try:
+            resp = http_request_with_retry("GET", url, retries=2, delay=2, timeout=12, headers=RSS_HEADERS)
+            body = resp.text
+            trends = re.findall(r'href="/turkey/trend/[^"]+"[^>]*>([^<]+)</a>', body)
+            if not trends:
+                trends = re.findall(r'<a[^>]+href="https://twitter\.com/search\?[^"]+"[^>]*>([^<]+)</a>', body)
+            cleaned = []
+            seen = set()
+            for raw in trends:
+                t = html.unescape(raw).strip()
+                norm = _tr_lower(t)
+                if t and len(t) >= 3 and norm not in seen:
+                    seen.add(norm)
+                    cleaned.append(t)
+                if len(cleaned) >= limit:
+                    break
+            if cleaned:
+                print(f"  X Türkiye Gündemi ({url}): {len(cleaned)} trend alındı.")
+                return cleaned
+        except Exception as exc:
+            print(f"  [Uyarı] X trend kaynağı atlandı ({url}): {exc}")
+    return []
+
+
+def fetch_rss_headlines(recent_topics: list[str], limit: int = 24) -> str:
+    """Tüm Türk haber RSS kaynaklarını + X Türkiye gündemini tek havuzda toplayıp ortak gündem skoruna göre sıralar."""
+    print("1/7 Tüm haber kaynakları + X Türkiye gündemi ortak havuzda toplanıyor...")
+    entries = []  # (title, source_name, keywords)
     seen_norm = set()
-    working_sources = 0
 
     for source_name, url in RSS_FEEDS:
         try:
@@ -168,40 +202,67 @@ def fetch_rss_headlines(recent_topics: list[str], limit: int = 18) -> str:
                     norm = _tr_lower(title_text)
                     if title_text and norm not in seen_norm:
                         seen_norm.add(norm)
-                        all_titles.append(f"{title_text} ({source_name})")
+                        entries.append((title_text, source_name, _extract_keywords(title_text)))
                         added += 1
             if added:
-                working_sources += 1
-                print(f"  {source_name}: {added} başlık alındı.")
-            if working_sources >= 3 and len(all_titles) >= 30:
-                break
+                print(f"  {source_name}: {added} başlık havuza eklendi.")
         except Exception as exc:
             print(f"  [Uyarı] {source_name} RSS atlandı: {exc}")
 
-    if not all_titles:
+    if not entries:
         raise RuntimeError("Hiçbir Türk haber RSS kaynağından başlık alınamadı.")
 
-    # Son 14 paylaşımdaki konu anahtar kelimeleriyle çakışan RSS başlıklarını önceden ele
+    x_trends = fetch_x_turkey_trends(limit=20)
+    x_trend_kws = set()
+    for tr in x_trends:
+        x_trend_kws |= _extract_keywords(tr.lstrip("#"))
+
+    # Son 14 paylaşımdaki konu anahtar kelimeleriyle çakışan başlıkları önceden ele
     recent_kw_sets = [_extract_keywords(t) for t in recent_topics[:14]]
     recent_kw_sets = [kws for kws in recent_kw_sets if kws]
 
-    fresh_titles = []
+    scored = []
     skipped_count = 0
-    for title in all_titles:
-        title_kws = _extract_keywords(title)
-        is_repeat = any(len(title_kws & past_kws) >= 2 for past_kws in recent_kw_sets)
-        if is_repeat:
+    for idx, (title_text, source_name, kws) in enumerate(entries):
+        if any(len(kws & past_kws) >= 2 for past_kws in recent_kw_sets):
             skipped_count += 1
             continue
-        fresh_titles.append(title)
-        if len(fresh_titles) >= limit:
-            break
+
+        # Kaç FARKLI haber kaynağında ortak geçtiğini hesapla
+        matching_sources = {source_name}
+        if kws:
+            for other_title, other_source, other_kws in entries:
+                if other_source != source_name and len(kws & other_kws) >= 2:
+                    matching_sources.add(other_source)
+
+        in_x_trend = bool(kws and (kws & x_trend_kws))
+        consensus_score = len(matching_sources) * 2 + (2 if in_x_trend else 0)
+        scored.append((consensus_score, -idx, title_text, source_name, len(matching_sources), in_x_trend))
 
     if skipped_count:
-        print(f"  Arşivle çakışan {skipped_count} RSS başlığı otomatik elendi.")
+        print(f"  Arşivle çakışan {skipped_count} haber başlığı otomatik elendi.")
 
-    selected = fresh_titles if len(fresh_titles) >= 5 else all_titles[:limit]
-    return "\n".join(f"{idx}. {title}" for idx, title in enumerate(selected, start=1))
+    if len(scored) < 5:
+        scored = [(2, -i, t, s, 1, False) for i, (t, s, _) in enumerate(entries[:limit])]
+
+    # En çok kaynakta ortak geçen + X gündemiyle kesişen konuları en üste çıkar
+    scored.sort(reverse=True)
+    top_items = scored[:limit]
+
+    lines = []
+    for rank, (_, _, title_text, source_name, src_count, in_x) in enumerate(top_items, start=1):
+        badges = []
+        if src_count >= 2:
+            badges.append(f"{src_count} kaynakta ortak")
+        if in_x:
+            badges.append("X gündeminde")
+        tag = f" [{' • '.join(badges)}]" if badges else ""
+        lines.append(f"{rank}. {title_text} ({source_name}){tag}")
+
+    pool_text = "\n".join(lines)
+    if x_trends:
+        pool_text += "\n\nX (TWITTER) TÜRKİYE GÜNDEMİ (İlk 20 Trend):\n- " + "\n- ".join(x_trends)
+    return pool_text
 
 
 def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
@@ -222,10 +283,12 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         "Aşağıda bugünün Türkiye gündem başlıkları var:\n\n"
         f"{basliklar}{tekrar_kurali}\n\n"
         "Görevin:\n"
-        "1) KONU SEÇİMİ: Siyasi polemik, bürokratik atama, dış politika, spor ve magazin yerine "
-        "doğrudan sıradan vatandaşın günlük hayatına, cebine, işine, evine, aracına veya ailesine dokunan "
-        "en güçlü 1 hukuki konuyu seç (öncelik sırası: iş hukuku, kira, tüketici, trafik/sigorta, "
-        "bilişim/dolandırıcılık, aile/miras, bireysel ceza hukuku). Daha önce paylaşılan konu ve temalardan farklı olsun.\n"
+        "1) KONU SEÇİMİ (ORTAK GÜNDEM ÖNCELİĞİ): Yukarıdaki çoklu haber havuzunda birden fazla kaynakta ortak geçen "
+        "('[2+ kaynakta ortak]' / '[X gündeminde]' etiketli) VE/VEYA X Türkiye gündeminde de konuşulan konulardan, "
+        "siyasi polemik, bot/kampanya etiketi, dış politika, spor ve magazin hariç doğrudan sıradan vatandaşın günlük "
+        "hayatına, cebine, işine, evine, aracına veya ailesine dokunan en güçlü 1 hukuki konuyu seç "
+        "(öncelik sırası: iş hukuku, kira, tüketici, trafik/sigorta, bilişim/dolandırıcılık, aile/miras, bireysel ceza hukuku). "
+        "Daha önce paylaşılan konu ve temalardan farklı olsun.\n"
         "2) YARGITAY İÇTİHADI VE DOĞRU TERMİNOLOJİ: Bu konuyla doğrudan ilgili bilinen, gerçek bir Yargıtay "
         "yerleşik içtihadını/ilkesini seç. Emin olmadığın Esas/Karar numarasını asla uydurma; sadece ilgili "
         "Yargıtay Dairesini ve yerleşik ilkeyi yaz. Türk hukuk terminolojisini ve hukuki şartları/istisnaları "
@@ -716,7 +779,7 @@ def main() -> None:
         if row.get("topic")
     ]
 
-    basliklar = fetch_rss_headlines(recent_topics, limit=15)
+    basliklar = fetch_rss_headlines(recent_topics, limit=24)
     content = generate_legal_content(basliklar, recent_topics)
     blog_words = len(re.sub(r"<[^>]+>", " ", content["blog_html"]).split())
     print(f"Seçilen konu: {content['gundem_konusu']} | Kategori: {content['kategori']}")
