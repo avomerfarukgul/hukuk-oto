@@ -61,15 +61,19 @@ GEMINI_IMAGE_MODELS = [
     "gemini-3.1-flash-image",
     "gemini-nano-banana-2.1",
 ]
+WIKIMEDIA_HEADERS = {
+    "User-Agent": "GulHukukBilgiBot/1.0 (https://gulavukatlik.com; info@gulavukatlik.com) python-requests/2.32",
+    "Accept": "application/json, image/*, */*",
+}
 WIKIMEDIA_THEME_QUERIES = {
-    "kira": "apartment door keys interior home",
-    "is": "modern office desk laptop contract",
-    "bilisim": "smartphone credit card banking technology",
-    "trafik": "highway car traffic night headlights",
-    "tuketici": "delivery parcel shopping box home",
-    "aile": "home living room interior warm light",
-    "miras": "residential house architecture garden",
-    "ceza": "courthouse classical columns architecture",
+    "kira": "apartment keys wooden door interior",
+    "is": "modern office desk laptop document",
+    "bilisim": "smartphone credit card dark desk",
+    "trafik": "car headlights highway night traffic",
+    "tuketici": "parcel delivery cardboard box shopping",
+    "aile": "modern living room warm lamp interior",
+    "miras": "house architecture garden residential",
+    "ceza": "courthouse columns architecture building",
 }
 DEFAULT_BLOG_API_URL = "https://gulavukatlik.com/yonetim/api-makale-ekle.php"
 DEFAULT_IG_HANDLE = "@avukatomerfarukgul"
@@ -419,40 +423,37 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         "Aşağıda bugünün Türkiye gündem başlıkları var:\n\n"
         f"{basliklar}{tekrar_kurali}\n\n"
         "Görevin:\n"
-        "1) SERT KONU FİLTRESİ (SINAV SORUSU GİBİ SOYUT KONULAR KESİNLİKLE YASAK):\n"
-        "- Milletvekili/meclis hakları, siyasi parti polemikleri, kamu kurumlarının/arama-kurtarmanın iç idari sorumluluk "
-        "sınırları, uluslararası öğrenci bürokrasisi, dış politika, spor ve magazin gibi sıradan vatandaşın kendi başına "
-        "gelmeyecek soyut/bürokratik konuları KESİNLİKLE SEÇME!\n"
-        "- Gündem havuzundaki ortak konulardan doğrudan milyonlarca vatandaşın cebine, kirasına/evine, işine/tazminatına, "
-        "banka hesabına/IBAN'ına, kredi kartına, internet alışverişine, aracına/kaskosuna, komşuluk hayatına, ailesine "
-        "veya mirasına dokunan, insanın görünce 'Dur bakayım benim de başıma gelebilir' deyip sonuna kadar izleyeceği ve "
-        "kaydedeceği EN SOMUT 1 hukuki uyuşmazlığı seç.\n"
+        "1) SERT KONU FİLTRESİ (BELEDİYE TARİFESİ / İDARE HUKUKU / SINAV SORUSU KESİNLİKLE YASAK):\n"
+        "- Milletvekili/meclis hakları, siyasi parti polemikleri, belediye ulaşım/akbil/su indirimleri, tek bir şehre özgü "
+        "belediye kararları, İdare Hukuku / idari yargı iptalleri, kamu görevlisi iç soruşturmaları, uluslararası öğrenci "
+        "bürokrasisi, dış politika, spor ve magazin konularını KESİNLİKLE SEÇME!\n"
+        "- YALNIZCA tüm Türkiye'de her vatandaşın başına gelebilecek ÖZEL HUKUK veya BİREYSEL CEZA HUKUKU konularından "
+        "(İş Hukuku, Kira Hukuku, Bilişim/IBAN/Banka Dolandırıcılığı, Tüketici Hukuku, Trafik/Kasko/Araç Değer Kaybı, "
+        "Aile/Boşanma/Nafaka, Miras/Tapu) gündemle bağlantılı EN ÇARPICI 1 somut uyuşmazlığı seç.\n"
         "2) YARGITAY İÇTİHADI VE DOĞRU TERMİNOLOJİ:\n"
-        "- Bu konuyla doğrudan ilgili gerçek, bilinen bir Yargıtay yerleşik içtihadını/ilkesini seç. Emin olmadığın "
-        "Esas/Karar numarasını uydurma; ilgili Yargıtay Dairesini ve yerleşik ilkeyi yaz.\n"
+        "- Bu konuyla doğrudan ilgili gerçek, yerleşik bir YARGITAY Hukuk veya Ceza Dairesi içtihadını seç (Danıştay/İdare "
+        "Mahkemesi değil, doğrudan Yargıtay uygulaması olsun). Emin olmadığın Esas/Karar numarasını uydurma.\n"
         "3) TBB REKLAM YASAĞI YÖNETMELİĞİ (SIFIR TAVİZ):\n"
         "- Paylaşım YALNIZCA kamuyu genel hukuki bilgilendirme amaçlıdır. ASLA reklam, iş temini, müvekkil çekme, övünme "
         "veya yönlendirme cümlesi kullanma.\n"
         "- KESİNLİKLE YASAK İFADELER: 'avukatımdan', 'bir avukata danışın', 'hukuki destek alın', 'profesyonel destek', "
         "'bize ulaşın', 'DM atın', 'iletişime geçin', 'randevu alın', 'büromuz', 'ofisimiz', 'uzman ekibimiz', 'en iyi', "
         "'kesin kazanırsınız', 'takip edin', 'kaydetmeyi unutmayın', 'arkadaşını etiketle', 'ŞOK!', 'YANDI!'.\n"
-        "4) 4 SAHNELİ SİNEMATİK VE SESLENDİRMELİ REELS SENARYOSU (KISA, AKICI, GÖZ YORMAYAN):\n"
-        "- 'Hukuki açıdan titizlikle incelenmektedir', 'önem arz etmektedir', 'yasal güvence altındadır' gibi sıkıcı AI klişeleri YASAK.\n"
-        "- kart_baslik (Sahne 1 Kanca): Ders kitabı veya fakülte sınav sorusu gibi OLMASIN! Sokaktaki vatandaşın kaydırmayı "
-        "durduracağı sade, ciddi ve merak uyandıran günlük hayat sorusu olsun (5-8 kelime; örn: 'Arkadaşınıza IBAN verirseniz ne olur?', "
-        "'İstifa eden işçi kıdem tazminatı alabilir mi?', 'Hasarlı ikinci el araçta satıcı sorumlu mudur?'). 'Hangi/Nasıl/Nedir' "
-        "ile kurulan sorularda asla 'mı/mi' ekleme.\n"
-        "- vurgu_kelime: kart_baslik içinde BİREBİR geçen, altın renkle çizilecek en çarpıcı 2-3 kelime.\n"
-        "- sahne_2_yanilgi (Sahne 2 - Sık Düşülen Yanılgı): İnsanların bu konuda doğru zannettiği yaygın hata (10-14 kelime, "
-        "maks. 100 karakter, tek ve sade konuşma cümlesi; seslendirmede doğal okunacak).\n"
-        "- sahne_3_kural (Sahne 3 - Yargıtay Kuralı): Yargıtay'ın bu konudaki net, somut kararı (11-16 kelime, maks. 115 karakter, tek cümle).\n"
-        "- sahne_4_istisna (Sahne 4 - Kritik Şart/İstisna): sahne_3'ü tekrar etmeyen; hak kaybını önleyen somut süre, yazılı bildirim, "
-        "ispat şartı veya kritik istisna (11-16 kelime, maks. 115 karakter, tek cümle, reklam/yönlendirme yok).\n"
-        "5) ŞEHİR / İLÇE AYRIMI VE WEB MAKALESİ KALİTESİ:\n"
-        "- Instagram/Reels/X alanlarında KESİNLİKLE şehir veya ilçe adı (Kocaeli, Gebze, İzmit vb.) GEÇMESİN.\n"
-        "- blog_html 650-850 kelime uzunluğunda, 3-4 adet <h2> alt başlık, emin olduğun kanun maddeleri, <ul><li> özet ve "
-        "en altta <h2>Sıkça Sorulan Sorular</h2> altında 2-3 soru-cevap (<h3> ve <p>) içersin. 'Kocaeli' tüm makalede en fazla "
-        "1-2 kez doğal bağlamda ve reklamsız geçsin.\n"
+        "4) 4 SAHNELİ HIZLI VE VURUCU REELS SENARYOSU (TOPLAM 15-18 SANİYE OLACAK ŞEKİLDE ÇOK KISA CÜMLELER):\n"
+        "- 'Hukuki açıdan titizlikle incelenmektedir', 'önem arz etmektedir', 'uyarınca' gibi ağır resmi klişeler YASAK.\n"
+        "- kart_baslik (Sahne 1 Kanca): Vatandaşın kaydırmayı durduracağı net, merak uyandıran günlük hayat sorusu "
+        "(5-8 kelime; şehir adı yok; örn: 'Arkadaşınıza IBAN verirseniz ne olur?', 'İstifa eden işçi kıdem tazminatı alabilir mi?', "
+        "'İkinci el araçta gizli kusur çıkarsa ne yapılır?'). 'Hangi/Nasıl/Nedir' ile kurulan sorularda asla 'mı/mi' ekleme.\n"
+        "- vurgu_kelime: kart_baslik içinde BİREBİR geçen en çarpıcı 2-3 kelime.\n"
+        "- sahne_2_yanilgi (Sahne 2 - Yanılgı): EN FAZLA 9-12 KELİME (maks. 85 karakter)! İnsanların bu konuda doğru sandığı yaygın hata.\n"
+        "- sahne_3_kural (Sahne 3 - Yargıtay Kuralı): EN FAZLA 10-13 KELİME (maks. 95 karakter)! Yargıtay'ın net ve sade kuralı.\n"
+        "- sahne_4_istisna (Sahne 4 - Kritik Şart): EN FAZLA 10-13 KELİME (maks. 95 karakter)! Hak kaybını önleyen kritik süre, ispat veya istisna.\n"
+        "5) ŞEHİR / İLÇE AYRIMI VE KAPSAMLI WEB MAKALESİ (blog_html EN AZ 600 KELİME ZORUNLU):\n"
+        "- Instagram/Reels/X alanlarında KESİNLİKLE şehir veya ilçe adı (İstanbul, Ankara, Kocaeli, Gebze, İzmit vb.) GEÇMESİN.\n"
+        "- blog_html KISA OLMASIN! En az 600-800 kelime uzunluğunda, doyurucu paragraflarla yazılmış, 4 adet <h2> alt başlık, "
+        "ilgili kanun çerçevesi (4857 sayılı İş Kanunu, 6098 sayılı TBK, 6502 sayılı TKHK, 5237 sayılı TCK, 4721 sayılı TMK vb.), "
+        "<ul><li> madde işaretli pratik özet ve en altta <h2>Sıkça Sorulan Sorular</h2> altında 3 adet detaylı soru-cevap "
+        "(<h3> ve <p>) içersin. 'Kocaeli' yalnızca blog_html içinde en fazla 1-2 kez doğal bağlamda ve reklamsız geçsin.\n"
         "6) Yanıtını SADECE aşağıdaki geçerli JSON formatında ver:\n"
         '{"gundem_konusu":"Seçilen somut gündem konusu",'
         '"kategori":"İş Hukuku",'
@@ -691,7 +692,7 @@ def fetch_contextual_background_data_uri(content: dict) -> str:
                 "iiurlwidth": "1080",
                 "format": "json",
             },
-            headers=RSS_HEADERS,
+            headers=WIKIMEDIA_HEADERS,
             timeout=15,
         )
         if wm_resp.status_code == 200:
@@ -705,12 +706,15 @@ def fetch_contextual_background_data_uri(content: dict) -> str:
                     candidates.append((thumb, mime))
             if candidates:
                 day_idx = datetime.now(timezone.utc).timetuple().tm_yday % len(candidates)
-                chosen_url, chosen_mime = candidates[day_idx]
-                img_r = requests.get(chosen_url, headers=RSS_HEADERS, timeout=15)
-                if img_r.status_code == 200 and len(img_r.content) > 8000:
-                    b64 = base64.b64encode(img_r.content).decode("ascii")
-                    print(f"  Gerçek fotoğraf arka plan alındı (Wikimedia, tema={tema}, {len(img_r.content) // 1024} KB).")
-                    return f"data:{chosen_mime};base64,{b64}"
+                for offset in range(len(candidates)):
+                    chosen_url, chosen_mime = candidates[(day_idx + offset) % len(candidates)]
+                    img_r = requests.get(chosen_url, headers=WIKIMEDIA_HEADERS, timeout=15)
+                    if img_r.status_code == 200 and len(img_r.content) > 8000:
+                        b64 = base64.b64encode(img_r.content).decode("ascii")
+                        print(f"  Gerçek fotoğraf arka plan alındı (Wikimedia, tema={tema}, {len(img_r.content) // 1024} KB).")
+                        return f"data:{chosen_mime};base64,{b64}"
+        else:
+            print(f"  [Bilgi] Wikimedia API HTTP {wm_resp.status_code} döndürdü.")
     except Exception as exc:
         print(f"  [Bilgi] Wikimedia fotoğraf araması atlandı (yerleşik sinematik zemin kullanılacak): {exc}")
 
@@ -845,7 +849,7 @@ def generate_turkish_voiceover(content: dict, voiceover_wav: Path) -> tuple[bool
                                         "annotations": [
                                             {
                                                 "type": "speech_metadata",
-                                                "style": "calm, serious, authoritative Turkish news anchor, clear articulation, steady documentary pace",
+                                                "style": "confident, serious, brisk Turkish news anchor, crisp articulation, dynamic engaging pace",
                                             }
                                         ],
                                     }
