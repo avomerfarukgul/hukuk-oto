@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import html
 import json
@@ -78,21 +80,64 @@ def load_published_topics() -> list[dict]:
     return data if isinstance(data, list) else []
 
 
+def _parse_iso_datetime(raw_ts: str) -> datetime | None:
+    cleaned = str(raw_ts or "").strip()
+    if not cleaned:
+        return None
+    cleaned = cleaned.replace("Z", "+00:00")
+    cleaned = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", cleaned)
+    try:
+        dt = datetime.fromisoformat(cleaned)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except ValueError:
+        return None
+
+
 def already_published_today(published: list[dict]) -> bool:
-    """Bugün (Türkiye saati UTC+3) içinde zaten yayın yapılmış mı kontrol eder."""
+    """Bugün (Türkiye saati UTC+3) içinde arşivde zaten yayın kaydı var mı kontrol eder."""
     tr_tz = timezone(timedelta(hours=3))
     today_tr = datetime.now(tr_tz).date()
     for row in published:
-        raw_date = str(row.get("date", "")).strip()
-        if not raw_date:
-            continue
-        try:
-            dt = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
-            if dt.astimezone(tr_tz).date() == today_tr:
-                return True
-        except ValueError:
-            continue
+        dt = _parse_iso_datetime(row.get("date", ""))
+        if dt and dt.astimezone(tr_tz).date() == today_tr:
+            return True
     return False
+
+
+def already_published_on_instagram_today() -> tuple[bool, str]:
+    """Instagram hesabında bugün (TR UTC+3) zaten bot paylaşımı yapılmış mı canlı API'den kontrol eder."""
+    ig_user_id = os.getenv("INSTAGRAM_USER_ID", "").strip()
+    access_token = os.getenv("INSTAGRAM_ACCESS_TOKEN", "").strip()
+    if not ig_user_id or not access_token:
+        return False, ""
+
+    tr_tz = timezone(timedelta(hours=3))
+    today_tr = datetime.now(tr_tz).date()
+    try:
+        resp = http_request_with_retry(
+            "GET",
+            f"https://graph.facebook.com/v21.0/{ig_user_id}/media",
+            retries=2,
+            delay=3,
+            params={
+                "fields": "id,timestamp,caption,media_type",
+                "limit": 5,
+                "access_token": access_token,
+            },
+            timeout=20,
+        )
+        for item in resp.json().get("data", []):
+            dt = _parse_iso_datetime(item.get("timestamp", ""))
+            if not dt or dt.astimezone(tr_tz).date() != today_tr:
+                continue
+            caption_lower = _tr_lower(item.get("caption", ""))
+            if any(marker in caption_lower for marker in ("bilgilendirme amaçlı", "hukuki mütalaa", "yargıtay")):
+                return True, str(item.get("id", ""))
+    except Exception as exc:
+        print(f"[Uyarı] Canlı Instagram kontrolü yapılamadı (arşiv kontrolüyle devam ediliyor): {exc}")
+    return False, ""
 
 
 def save_published_topic(record: dict) -> None:
@@ -132,12 +177,29 @@ def fix_turkish_title(title: str) -> str:
         fixed,
     )
     # "Hangi ... mi?" / "Nasıl ... mı?" gibi çift soru eki hatalarını temizle
-    if re.search(r"\b(hangi|nasıl|nelerdir|nedir|neden|niçin|kaç|kimler|nerede)\b", _tr_lower(fixed)):
+    has_question_word = bool(
+        re.search(
+            r"\b(hangi|nasıl|nelerdir|nedir|neden|niçin|kaç|kimler|nerede|ne zaman|ne yapılır|ne olur|ne kadar)\b",
+            _tr_lower(fixed),
+        )
+    )
+    if has_question_word:
         fixed = re.sub(r"\s+(mı|mi|mu|mü)\s*\?$", "?", fixed)
-    # Soru kelimesiyle bitip soru işareti unutulan başlıkları düzelt
-    if re.search(r"\b(nedir|nelerdir|mıdır|midir|mudur|müdür|mı|mi|mu|mü)$", _tr_lower(fixed)):
-        fixed += "?"
+    # Soru kelimesi veya soru eki içeren başlıkta soru işareti unutulduysa ekle
+    if not fixed.endswith("?") and (
+        has_question_word
+        or re.search(r"\b(nedir|nelerdir|mıdır|midir|mudur|müdür|mı|mi|mu|mü)$", _tr_lower(fixed))
+    ):
+        fixed = fixed.rstrip(".") + "?"
     return fixed
+
+
+def sanitize_category(value: str, fallback: str = "Hukuk") -> str:
+    """Gemini'nin şema örneğini veya aşırı uzun kategori metnini döndürmesini engeller."""
+    cleaned = str(value or "").strip()
+    if not cleaned or "(" in cleaned or "örn:" in _tr_lower(cleaned) or len(cleaned) > 35:
+        return fallback
+    return cleaned
 
 
 _GENERIC_STOPWORDS = {
@@ -381,8 +443,10 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
     data["kart_baslik"] = fix_turkish_title(data["kart_baslik"])
     data["blog_baslik"] = fix_turkish_title(data["blog_baslik"])
     data.setdefault("kaynak_url", "https://karararama.yargitay.gov.tr")
-    data.setdefault("blog_kategori", data.get("kategori") or "Hukuk")
-    data.setdefault("kategori", data.get("blog_kategori") or "Hukuk")
+    clean_blog_kat = sanitize_category(data.get("blog_kategori", ""), fallback="")
+    clean_kat = sanitize_category(data.get("kategori", ""), fallback="")
+    data["kategori"] = clean_kat or clean_blog_kat or "Hukuk"
+    data["blog_kategori"] = clean_blog_kat or data["kategori"]
     data.setdefault("pratik_sonuc", data["kart_ozet"][:175])
     data.setdefault("blog_ozet", data["kart_ozet"][:220])
     data.setdefault("x_tweet_1", f"{data['kart_baslik']}\n\n{data['kart_ozet']}"[:265])
@@ -737,7 +801,10 @@ def publish_facebook_reel(video_url: str, caption: str, blog_url: str) -> str:
 def publish_blog_article(content: dict, image_url: str) -> str:
     print("7/7 Web sitesinde makale yayınlanıyor (gulavukatlik.com)...")
     api_url = os.getenv("BLOG_API_URL", DEFAULT_BLOG_API_URL).strip() or DEFAULT_BLOG_API_URL
-    api_key = env_required("BLOG_API_KEY")
+    api_key = os.getenv("BLOG_API_KEY", "").strip()
+    if not api_key:
+        print("[Uyarı] BLOG_API_KEY tanımlı değil, web makalesi atlandı.")
+        return ""
 
     payload = {
         "title": content["blog_baslik"],
@@ -747,16 +814,38 @@ def publish_blog_article(content: dict, image_url: str) -> str:
         "image_url": image_url,
         "author": os.getenv("BLOG_AUTHOR", "omer").strip() or "omer",
     }
-    resp = http_request_with_retry(
-        "POST",
-        api_url,
-        headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
-        json=payload,
-        timeout=30,
-    )
-    blog_url = resp.json().get("url", "")
-    print(f"Web makalesi yayınlandı: {blog_url}")
-    return blog_url
+    try:
+        resp = http_request_with_retry(
+            "POST",
+            api_url,
+            headers={
+                "X-API-KEY": api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": RSS_HEADERS["User-Agent"],
+            },
+            json=payload,
+            timeout=30,
+        )
+        raw_body = (resp.text or "").strip()
+        if not raw_body:
+            raise RuntimeError(
+                f"Web API boş yanıt döndürdü (HTTP {resp.status_code}, Content-Type: {resp.headers.get('content-type', '-')})"
+            )
+        try:
+            resp_json = resp.json()
+        except ValueError as json_exc:
+            raise RuntimeError(
+                f"Web API geçerli JSON döndürmedi (HTTP {resp.status_code}, Content-Type: {resp.headers.get('content-type', '-')}): {raw_body[:250]}"
+            ) from json_exc
+
+        blog_url = str(resp_json.get("url", "")).strip()
+        print(f"Web makalesi yayınlandı: {blog_url}")
+        return blog_url
+    except Exception as exc:
+        print(f"[Uyarı] Web makalesi yayınlanamadı (Instagram ve diğer kanallar etkilenmedi): {exc}")
+        send_telegram_error(f"Web makalesi uyarısı (Instagram yayınlandı, çift paylaşım engellendi): {exc}")
+        return ""
 
 
 def main() -> None:
@@ -770,9 +859,17 @@ def main() -> None:
     mp4_path = OUTPUT_DIR / f"reels-{today_slug}.mp4"
 
     published = load_published_topics()
-    if not dry_run and not force_run and already_published_today(published):
-        print("Bugün (TR tarihiyle) zaten yayın yapılmış. Çift paylaşımı önlemek için atlandı.")
-        return
+    if not dry_run and not force_run:
+        if already_published_today(published):
+            print("Bugün (TR tarihiyle) arşivde zaten yayın kaydı var. Çift paylaşımı önlemek için atlandı.")
+            return
+        ig_already, ig_existing_id = already_published_on_instagram_today()
+        if ig_already:
+            print(
+                f"Bugün (TR tarihiyle) Instagram hesabında zaten bot paylaşımı var (Media ID: {ig_existing_id}). "
+                "Çift paylaşımı önlemek için atlandı."
+            )
+            return
     recent_topics = [
         f"{row['topic']} ({row['cardTitle']})" if row.get("cardTitle") else row["topic"]
         for row in published
@@ -805,23 +902,26 @@ def main() -> None:
 
     send_telegram_preview(card_png, content)
     instagram_media_id = publish_instagram_reels(video_url, content["instagram_caption"])
-    blog_url = publish_blog_article(content, blog_image_url)
-    facebook_reel_id = publish_facebook_reel(video_url, content["instagram_caption"], blog_url)
-    send_telegram_x_draft(content, blog_url)
-
-    save_published_topic(
-        {
-            "date": datetime.now(timezone.utc).isoformat(),
-            "topic": content["gundem_konusu"],
-            "cardTitle": content["kart_baslik"],
-            "blogTitle": content["blog_baslik"],
-            "blogUrl": blog_url,
-            "instagramMediaId": instagram_media_id,
-            "facebookReelId": facebook_reel_id,
-            "imageUrl": blog_image_url,
-        }
-    )
-    print("Tüm adımlar başarıyla tamamlandı ve konu arşive kaydedildi.")
+    blog_url = ""
+    facebook_reel_id = ""
+    try:
+        blog_url = publish_blog_article(content, blog_image_url)
+        facebook_reel_id = publish_facebook_reel(video_url, content["instagram_caption"], blog_url)
+        send_telegram_x_draft(content, blog_url)
+    finally:
+        save_published_topic(
+            {
+                "date": datetime.now(timezone.utc).isoformat(),
+                "topic": content["gundem_konusu"],
+                "cardTitle": content["kart_baslik"],
+                "blogTitle": content["blog_baslik"],
+                "blogUrl": blog_url,
+                "instagramMediaId": instagram_media_id,
+                "facebookReelId": facebook_reel_id,
+                "imageUrl": blog_image_url,
+            }
+        )
+    print("Tüm adımlar tamamlandı ve konu arşive kaydedildi.")
 
 
 if __name__ == "__main__":
