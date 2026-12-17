@@ -44,6 +44,11 @@ RSS_HEADERS = {
     "Accept": "application/rss+xml, application/xml, text/xml, */*",
 }
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-2.5-flash-lite",
+]
 DEFAULT_BLOG_API_URL = "https://gulavukatlik.com/yonetim/api-makale-ekle.php"
 DEFAULT_IG_HANDLE = "@avukatomerfarukgul"
 REELS_DURATION_SECONDS = 12
@@ -330,7 +335,8 @@ def fetch_rss_headlines(recent_topics: list[str], limit: int = 24) -> str:
 def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
     print("2/7 Gemini ile gündem + Yargıtay içtihadı üretiliyor...")
     api_key = env_required("GEMINI_API_KEY")
-    model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    primary_model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    candidate_models = [primary_model] + [m for m in GEMINI_FALLBACK_MODELS if m != primary_model]
 
     tekrar_kurali = ""
     if recent_topics:
@@ -398,7 +404,6 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         '"x_tweet_2":"X (Twitter) 2. tweet yanıtı (maks. 260 karakter, LİNK YOK, HASHTAG YOK, ŞEHİR ADI YOK): Yargıtay\'ın bu konudaki somut kuralı ve herkesin bilmediği pratik istisna/sınır (sade, doğal dil, reklam/yönlendirme yok)"}'
     )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = {
         "generationConfig": {
             "responseMimeType": "application/json",
@@ -406,15 +411,28 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         },
         "contents": [{"parts": [{"text": prompt}]}],
     }
-    resp = http_request_with_retry(
-        "POST",
-        url,
-        retries=5,
-        delay=10,
-        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-        json=payload,
-        timeout=60,
-    )
+    resp = None
+    last_gemini_exc = None
+    for model_name in candidate_models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+        try:
+            resp = http_request_with_retry(
+                "POST",
+                url,
+                retries=3,
+                delay=8,
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                json=payload,
+                timeout=60,
+            )
+            if model_name != primary_model:
+                print(f"  [Bilgi] Yedek Gemini modeliyle içerik üretildi: {model_name}")
+            break
+        except Exception as exc:
+            last_gemini_exc = exc
+            print(f"  [Uyarı] Gemini modeli ({model_name}) başarısız, sonraki yedek modele geçiliyor: {exc}")
+    if resp is None:
+        raise RuntimeError(f"Tüm Gemini modelleri başarısız oldu: {last_gemini_exc}")
     body = resp.json()
     raw_text = (
         body.get("candidates", [{}])[0]
