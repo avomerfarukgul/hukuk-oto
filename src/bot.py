@@ -476,48 +476,98 @@ def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
         '"x_tweet_2":"X 2. tweet yanıtı (maks. 260 karakter, LİNK YOK, HASHTAG YOK, ŞEHİR ADI YOK): Yargıtay\'ın somut kuralı ve kritik istisnası"}'
     )
 
+    response_schema = {
+        "type": "OBJECT",
+        "properties": {
+            "gundem_konusu": {"type": "STRING"},
+            "kategori": {"type": "STRING"},
+            "gorsel_tema": {"type": "STRING"},
+            "gorsel_prompt": {"type": "STRING"},
+            "kart_baslik": {"type": "STRING"},
+            "vurgu_kelime": {"type": "STRING"},
+            "sahne_2_yanilgi": {"type": "STRING"},
+            "sahne_3_kural": {"type": "STRING"},
+            "sahne_4_istisna": {"type": "STRING"},
+            "daire_ve_karar_no": {"type": "STRING"},
+            "kart_ozet": {"type": "STRING"},
+            "pratik_sonuc": {"type": "STRING"},
+            "instagram_caption": {"type": "STRING"},
+            "kaynak_url": {"type": "STRING"},
+            "blog_baslik": {"type": "STRING"},
+            "blog_kategori": {"type": "STRING"},
+            "blog_ozet": {"type": "STRING"},
+            "blog_html": {"type": "STRING"},
+            "x_tweet_1": {"type": "STRING"},
+            "x_tweet_2": {"type": "STRING"},
+        },
+        "required": [
+            "gundem_konusu",
+            "kategori",
+            "gorsel_tema",
+            "gorsel_prompt",
+            "kart_baslik",
+            "vurgu_kelime",
+            "sahne_2_yanilgi",
+            "sahne_3_kural",
+            "sahne_4_istisna",
+            "daire_ve_karar_no",
+            "kart_ozet",
+            "pratik_sonuc",
+            "instagram_caption",
+            "blog_baslik",
+            "blog_kategori",
+            "blog_ozet",
+            "blog_html",
+            "x_tweet_1",
+            "x_tweet_2",
+        ],
+    }
+
     payload = {
         "generationConfig": {
             "responseMimeType": "application/json",
-            "maxOutputTokens": 4096,
+            "responseSchema": response_schema,
+            "maxOutputTokens": 8192,
         },
         "contents": [{"parts": [{"text": prompt}]}],
     }
-    resp = None
+    data = None
     last_gemini_exc = None
     for model_name in candidate_models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-        try:
-            resp = http_request_with_retry(
-                "POST",
-                url,
-                retries=3,
-                delay=8,
-                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                json=payload,
-                timeout=60,
-            )
-            if model_name != primary_model:
-                print(f"  [Bilgi] Yedek Gemini modeliyle içerik üretildi: {model_name}")
+        for parse_attempt in range(1, 3):
+            try:
+                resp = http_request_with_retry(
+                    "POST",
+                    url,
+                    retries=3,
+                    delay=8,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                    json=payload,
+                    timeout=60,
+                )
+                body = resp.json()
+                parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                raw_text = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict) and not p.get("thought"))
+                cleaned = re.sub(r"```json|```", "", raw_text, flags=re.IGNORECASE).strip()
+                if not cleaned:
+                    raise RuntimeError("Gemini yanıtından metin ayıklanamadı.")
+                parsed = json.loads(cleaned, strict=False)
+                if not isinstance(parsed, dict):
+                    raise RuntimeError("Gemini yanıtı JSON nesnesi değil.")
+                data = parsed
+                if model_name != primary_model:
+                    print(f"  [Bilgi] Yedek Gemini modeliyle içerik üretildi: {model_name}")
+                break
+            except Exception as exc:
+                last_gemini_exc = exc
+                print(f"  [Uyarı] Gemini ({model_name}, deneme {parse_attempt}/2) hatası: {exc}")
+                time.sleep(3)
+        if data is not None:
             break
-        except Exception as exc:
-            last_gemini_exc = exc
-            print(f"  [Uyarı] Gemini modeli ({model_name}) başarısız, sonraki yedek modele geçiliyor: {exc}")
-    if resp is None:
+
+    if data is None:
         raise RuntimeError(f"Tüm Gemini modelleri başarısız oldu: {last_gemini_exc}")
-
-    body = resp.json()
-    raw_text = (
-        body.get("candidates", [{}])[0]
-        .get("content", {})
-        .get("parts", [{}])[0]
-        .get("text", "")
-    )
-    cleaned = re.sub(r"```json|```", "", raw_text, flags=re.IGNORECASE).strip()
-    if not cleaned:
-        raise RuntimeError("Gemini yanıtından metin ayıklanamadı.")
-
-    data = json.loads(cleaned)
     required_fields = [
         "gundem_konusu",
         "kart_baslik",
