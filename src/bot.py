@@ -29,29 +29,10 @@ DATA_FILE = ROOT_DIR / "data" / "published_topics.json"
 AUDIO_FILE = ROOT_DIR / "assets" / "ofg-hukuk-fon.mp3"
 OUTPUT_DIR = ROOT_DIR / "output"
 
-X_TRENDS_URLS = [
-    "https://getdaytrends.com/turkey/",
-    "https://trends24.in/turkey/",
-]
-RSS_FEEDS = [
-    ("TRT Haber", "https://www.trthaber.com/sondakika.rss"),
-    ("Anadolu Ajansı", "https://www.aa.com.tr/tr/rss/default?cat=guncel"),
-    ("Habertürk", "https://www.haberturk.com/rss/manset.xml"),
-    ("CNN Türk", "https://www.cnnturk.com/feed/rss/turkiye/news"),
-    ("BBC Türkçe", "https://feeds.bbci.co.uk/turkce/rss.xml"),
-    ("Google News", "https://news.google.com/rss?hl=tr&gl=TR&ceid=TR:tr"),
-]
 RSS_HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "application/rss+xml, application/xml, text/xml, */*",
 }
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
-GEMINI_FALLBACK_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-4-hydrogen",
-]
 GEMINI_TTS_MODELS = [
     "gemini-3.8-flash-lite-tts",
     "gemini-3.8-flash-tts",
@@ -282,329 +263,57 @@ def _prepare_spoken_turkish(text: str) -> str:
     return s
 
 
-_GENERIC_STOPWORDS = {
-    "hukuk", "hukuku", "hukuki", "yargıtay", "kararı", "kararları", "içtihat",
-    "sorumluluk", "sorumluluğu", "yasal", "haklar", "hakları", "esaslar", "boyutu",
-    "üzerine", "hakkında", "görevi", "türkiye", "gündem", "haber", "haberleri",
-    "son dakika", "davası", "davaları", "cezai", "idari", "genel", "özel",
-    "kullanım", "kullanımı", "sınırları", "tespiti", "tespitinde", "artışı",
-}
+REQUIRED_CONTENT_FIELDS = [
+    "gundem_konusu",
+    "kategori",
+    "gorsel_tema",
+    "gorsel_prompt",
+    "kart_baslik",
+    "vurgu_kelime",
+    "sahne_2_yanilgi",
+    "sahne_3_kural",
+    "sahne_4_istisna",
+    "daire_ve_karar_no",
+    "kaynak_url",
+    "kart_ozet",
+    "pratik_sonuc",
+    "instagram_caption",
+    "blog_baslik",
+    "blog_kategori",
+    "blog_ozet",
+    "blog_html",
+    "x_tweet_1",
+    "x_tweet_2",
+]
 
 
-def _extract_keywords(text: str) -> set[str]:
-    words = re.findall(r"[a-zçğıöşü]{5,}", _tr_lower(text))
-    return {w[:6] for w in words if w not in _GENERIC_STOPWORDS}
+def load_approved_content(published: list[dict], dry_run: bool) -> dict:
+    """Avukatın onayladığı içerik dosyasını okur. Metin üretmez; dosya yoksa veya değişmişse yayın yapmaz."""
+    print("1/8 Onaylı içerik okunuyor...")
+    rel_path = env_required("ICERIK_DOSYASI")
+    path = (ROOT_DIR / rel_path).resolve()
+    if ROOT_DIR not in path.parents or not path.is_file():
+        raise RuntimeError(f"Onaylı içerik dosyası bulunamadı: {rel_path}")
+    raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != env_required("ICERIK_SHA256").lower():
+        raise RuntimeError("İçerik dosyası onaylanan metinle aynı değil, yayın yapılmadı.")
 
+    content = json.loads(raw.decode("utf-8"))
+    for field in REQUIRED_CONTENT_FIELDS:
+        if not str(content.get(field) or "").strip():
+            raise RuntimeError(f"Onaylı içerikte eksik alan: {field}")
+    if content["gorsel_tema"] not in WIKIMEDIA_THEME_QUERIES:
+        raise RuntimeError(f"Geçersiz gorsel_tema: {content['gorsel_tema']}")
 
-def fetch_x_turkey_trends(limit: int = 20) -> list[str]:
-    """X (Twitter) Türkiye gündem başlıklarını ücretsiz aynalardan çeker."""
-    for url in X_TRENDS_URLS:
-        try:
-            resp = http_request_with_retry("GET", url, retries=2, delay=2, timeout=12, headers=RSS_HEADERS)
-            body = resp.text
-            trends = re.findall(r'href="/turkey/trend/[^"]+"[^>]*>([^<]+)</a>', body)
-            if not trends:
-                trends = re.findall(r'<a[^>]+href="https://twitter\.com/search\?[^"]+"[^>]*>([^<]+)</a>', body)
-            cleaned = []
-            seen = set()
-            for raw in trends:
-                t = html.unescape(raw).strip()
-                norm = _tr_lower(t)
-                if t and len(t) >= 3 and norm not in seen:
-                    seen.add(norm)
-                    cleaned.append(t)
-                if len(cleaned) >= limit:
-                    break
-            if cleaned:
-                print(f"  X Türkiye Gündemi ({url}): {len(cleaned)} trend alındı.")
-                return cleaned
-        except Exception as exc:
-            print(f"  [Uyarı] X trend kaynağı atlandı ({url}): {exc}")
-    return []
-
-
-def fetch_rss_headlines(recent_topics: list[str], limit: int = 24) -> str:
-    """Tüm Türk haber RSS kaynaklarını + X Türkiye gündemini tek havuzda toplayıp ortak gündem skoruna göre sıralar."""
-    print("1/8 Tüm haber kaynakları + X Türkiye gündemi ortak havuzda toplanıyor...")
-    entries = []
-    seen_norm = set()
-
-    for source_name, url in RSS_FEEDS:
-        try:
-            resp = http_request_with_retry("GET", url, retries=2, delay=3, timeout=15, headers=RSS_HEADERS)
-            root = ET.fromstring(resp.content)
-            items = root.findall(".//item") or root.findall(".//{http://www.w3.org/2005/Atom}entry")
-            added = 0
-            for item in items[:15]:
-                title_el = item.find("title")
-                if title_el is None:
-                    title_el = item.find("{http://www.w3.org/2005/Atom}title")
-                if title_el is not None and title_el.text:
-                    title_text = title_el.text.strip()
-                    norm = _tr_lower(title_text)
-                    if title_text and norm not in seen_norm:
-                        seen_norm.add(norm)
-                        entries.append((title_text, source_name, _extract_keywords(title_text)))
-                        added += 1
-            if added:
-                print(f"  {source_name}: {added} başlık havuza eklendi.")
-        except Exception as exc:
-            print(f"  [Uyarı] {source_name} RSS atlandı: {exc}")
-
-    if not entries:
-        raise RuntimeError("Hiçbir Türk haber RSS kaynağından başlık alınamadı.")
-
-    x_trends = fetch_x_turkey_trends(limit=20)
-    x_trend_kws = set()
-    for tr in x_trends:
-        x_trend_kws |= _extract_keywords(tr.lstrip("#"))
-
-    recent_kw_sets = [_extract_keywords(t) for t in recent_topics[:14]]
-    recent_kw_sets = [kws for kws in recent_kw_sets if kws]
-
-    scored = []
-    skipped_count = 0
-    for idx, (title_text, source_name, kws) in enumerate(entries):
-        if any(len(kws & past_kws) >= 2 for past_kws in recent_kw_sets):
-            skipped_count += 1
-            continue
-
-        matching_sources = {source_name}
-        if kws:
-            for _, other_source, other_kws in entries:
-                if other_source != source_name and len(kws & other_kws) >= 2:
-                    matching_sources.add(other_source)
-
-        in_x_trend = bool(kws and (kws & x_trend_kws))
-        consensus_score = len(matching_sources) * 2 + (2 if in_x_trend else 0)
-        scored.append((consensus_score, -idx, title_text, source_name, len(matching_sources), in_x_trend))
-
-    if skipped_count:
-        print(f"  Arşivle çakışan {skipped_count} haber başlığı otomatik elendi.")
-
-    if len(scored) < 5:
-        scored = [(2, -i, t, s, 1, False) for i, (t, s, _) in enumerate(entries[:limit])]
-
-    scored.sort(reverse=True)
-    top_items = scored[:limit]
-
-    lines = []
-    for rank, (_, _, title_text, source_name, src_count, in_x) in enumerate(top_items, start=1):
-        badges = []
-        if src_count >= 2:
-            badges.append(f"{src_count} kaynakta ortak")
-        if in_x:
-            badges.append("X gündeminde")
-        tag = f" [{' • '.join(badges)}]" if badges else ""
-        lines.append(f"{rank}. {title_text} ({source_name}){tag}")
-
-    pool_text = "\n".join(lines)
-    if x_trends:
-        pool_text += "\n\nX (TWITTER) TÜRKİYE GÜNDEMİ (İlk 20 Trend):\n- " + "\n- ".join(x_trends)
-    return pool_text
-
-
-def generate_legal_content(basliklar: str, recent_topics: list[str]) -> dict:
-    print("2/8 Gemini ile yüksek izlenme odaklı gündem + 4 sahneli Yargıtay Reels metni üretiliyor...")
-    api_key = env_required("GEMINI_API_KEY")
-    primary_model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
-    candidate_models = [primary_model] + [m for m in GEMINI_FALLBACK_MODELS if m != primary_model]
-
-    tekrar_kurali = ""
-    if recent_topics:
-        liste = "\n- ".join(recent_topics[:30])
-        tekrar_kurali = (
-            "\n\nDAHA ÖNCE PAYLAŞILAN KONULAR "
-            "(bunları, aynı olayı VEYA aynı ana hukuk temasını/başlığını KESİNLİKLE tekrar seçme):\n- "
-            + liste
-        )
-
-    prompt = (
-        "Aşağıda bugünün Türkiye gündem başlıkları var:\n\n"
-        f"{basliklar}{tekrar_kurali}\n\n"
-        "Görevin:\n"
-        "1) SERT KONU FİLTRESİ (BELEDİYE TARİFESİ / İDARE HUKUKU / SINAV SORUSU KESİNLİKLE YASAK):\n"
-        "- Milletvekili/meclis hakları, siyasi parti polemikleri, belediye ulaşım/akbil/su indirimleri, tek bir şehre özgü "
-        "belediye kararları, İdare Hukuku / idari yargı iptalleri, kamu görevlisi iç soruşturmaları, uluslararası öğrenci "
-        "bürokrasisi, dış politika, spor ve magazin konularını KESİNLİKLE SEÇME!\n"
-        "- YALNIZCA tüm Türkiye'de her vatandaşın başına gelebilecek ÖZEL HUKUK veya BİREYSEL CEZA HUKUKU konularından "
-        "(İş Hukuku, Kira Hukuku, Bilişim/IBAN/Banka Dolandırıcılığı, Tüketici Hukuku, Trafik/Kasko/Araç Değer Kaybı, "
-        "Aile/Boşanma/Nafaka, Miras/Tapu) gündemle bağlantılı EN ÇARPICI 1 somut uyuşmazlığı seç.\n"
-        "2) YARGITAY İÇTİHADI VE DOĞRU TERMİNOLOJİ:\n"
-        "- Bu konuyla doğrudan ilgili gerçek, yerleşik bir YARGITAY Hukuk veya Ceza Dairesi içtihadını seç (Danıştay/İdare "
-        "Mahkemesi değil, doğrudan Yargıtay uygulaması olsun). Emin olmadığın Esas/Karar numarasını uydurma.\n"
-        "3) TBB REKLAM YASAĞI YÖNETMELİĞİ (SIFIR TAVİZ):\n"
-        "- Paylaşım YALNIZCA kamuyu genel hukuki bilgilendirme amaçlıdır. ASLA reklam, iş temini, müvekkil çekme, övünme "
-        "veya yönlendirme cümlesi kullanma.\n"
-        "- KESİNLİKLE YASAK İFADELER: 'avukatımdan', 'bir avukata danışın', 'hukuki destek alın', 'profesyonel destek', "
-        "'bize ulaşın', 'DM atın', 'iletişime geçin', 'randevu alın', 'büromuz', 'ofisimiz', 'uzman ekibimiz', 'en iyi', "
-        "'kesin kazanırsınız', 'takip edin', 'kaydetmeyi unutmayın', 'arkadaşını etiketle', 'ŞOK!', 'YANDI!'.\n"
-        "4) 4 SAHNELİ HIZLI VE VURUCU REELS SENARYOSU (TOPLAM 15-18 SANİYE OLACAK ŞEKİLDE ÇOK KISA CÜMLELER):\n"
-        "- 'Hukuki açıdan titizlikle incelenmektedir', 'önem arz etmektedir', 'uyarınca' gibi ağır resmi klişeler YASAK.\n"
-        "- kart_baslik (Sahne 1 Kanca): Vatandaşın kaydırmayı durduracağı net, merak uyandıran günlük hayat sorusu "
-        "(5-8 kelime; şehir adı yok; örn: 'Arkadaşınıza IBAN verirseniz ne olur?', 'İstifa eden işçi kıdem tazminatı alabilir mi?', "
-        "'İkinci el araçta gizli kusur çıkarsa ne yapılır?'). 'Hangi/Nasıl/Nedir' ile kurulan sorularda asla 'mı/mi' ekleme.\n"
-        "- vurgu_kelime: kart_baslik içinde BİREBİR geçen en çarpıcı 2-3 kelime.\n"
-        "- sahne_2_yanilgi (Sahne 2 - Yanılgı): EN FAZLA 9-12 KELİME (maks. 85 karakter)! İnsanların bu konuda doğru sandığı yaygın hata.\n"
-        "- sahne_3_kural (Sahne 3 - Yargıtay Kuralı): EN FAZLA 10-13 KELİME (maks. 95 karakter)! Yargıtay'ın net ve sade kuralı.\n"
-        "- sahne_4_istisna (Sahne 4 - Kritik Şart): EN FAZLA 10-13 KELİME (maks. 95 karakter)! Hak kaybını önleyen kritik süre, ispat veya istisna.\n"
-        "5) ŞEHİR / İLÇE AYRIMI VE KAPSAMLI WEB MAKALESİ (blog_html EN AZ 600 KELİME ZORUNLU):\n"
-        "- Instagram/Reels/X alanlarında KESİNLİKLE şehir veya ilçe adı (İstanbul, Ankara, Kocaeli, Gebze, İzmit vb.) GEÇMESİN.\n"
-        "- blog_html KISA OLMASIN! En az 600-800 kelime uzunluğunda, doyurucu paragraflarla yazılmış, 4 adet <h2> alt başlık, "
-        "ilgili kanun çerçevesi (4857 sayılı İş Kanunu, 6098 sayılı TBK, 6502 sayılı TKHK, 5237 sayılı TCK, 4721 sayılı TMK vb.), "
-        "<ul><li> madde işaretli pratik özet ve en altta <h2>Sıkça Sorulan Sorular</h2> altında 3 adet detaylı soru-cevap "
-        "(<h3> ve <p>) içersin. 'Kocaeli' yalnızca blog_html içinde en fazla 1-2 kez doğal bağlamda ve reklamsız geçsin.\n"
-        "6) Yanıtını SADECE aşağıdaki geçerli JSON formatında ver:\n"
-        '{"gundem_konusu":"Seçilen somut gündem konusu",'
-        '"kategori":"İş Hukuku",'
-        '"gorsel_tema":"kira veya is veya bilisim veya trafik veya tuketici veya aile veya miras veya ceza",'
-        '"gorsel_prompt":"10-word English description of dark moody editorial photo symbolizing the topic, no faces, no text",'
-        '"kart_baslik":"5-8 kelimelik merak uyandıran günlük hayat hukuk sorusu?",'
-        '"vurgu_kelime":"kart_baslik içinden 2-3 kelime",'
-        '"sahne_2_yanilgi":"Çoğu kişinin bu konuda doğru sandığı yaygın yanılgıyı anlatan 10-14 kelimelik tek cümle.",'
-        '"sahne_3_kural":"Yargıtay\'ın bu konudaki net ve somut kuralını anlatan 11-16 kelimelik tek cümle.",'
-        '"sahne_4_istisna":"Vatandaşın bilmesi gereken kritik şartı, süreyi veya istisnayı anlatan 11-16 kelimelik tek cümle.",'
-        '"daire_ve_karar_no":"Yargıtay 9. Hukuk Dairesi • Yerleşik İçtihat",'
-        '"kart_ozet":"Telegram özet kartı için Yargıtay\'ın somut kuralını anlatan 2 kısa cümle (maks. 220 karakter)",'
-        '"pratik_sonuc":"Telegram özet kartı için kritik istisna/şart (maks. 170 karakter)",'
-        '"instagram_caption":"Okunaklı 3 kısa paragraf (şehir/ilçe adı, reklam ve etkileşim dilenciliği KESİNLİKLE yok): 1) Günlük hayattaki somut sorun 2) Yargıtay\'ın net ölçütü ve şartları 3) Pratik hukuki sınır + \'Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.\' + 5-7 genel hukuk hashtagi",'
-        '"kaynak_url":"https://karararama.yargitay.gov.tr",'
-        '"blog_baslik":"SEO uyumlu bilgilendirici makale başlığı (55-72 karakter)",'
-        '"blog_kategori":"İş Hukuku",'
-        '"blog_ozet":"Makale için 2 cümlelik net SEO özeti (maks. 220 karakter)",'
-        '"blog_html":"<h2>...</h2><p>...</p><ul><li>...</li></ul><h2>Sıkça Sorulan Sorular</h2><h3>...</h3><p>...</p>...",'
-        '"x_tweet_1":"X 1. ana tweet (maks. 260 karakter, LİNK YOK, HASHTAG YOK, ŞEHİR ADI YOK): Konuyu doğal ve çarpıcı Türkçe ile anlatan 2-3 cümlelik hukuki tespit",'
-        '"x_tweet_2":"X 2. tweet yanıtı (maks. 260 karakter, LİNK YOK, HASHTAG YOK, ŞEHİR ADI YOK): Yargıtay\'ın somut kuralı ve kritik istisnası"}'
-    )
-
-    response_schema = {
-        "type": "OBJECT",
-        "properties": {
-            "gundem_konusu": {"type": "STRING"},
-            "kategori": {"type": "STRING"},
-            "gorsel_tema": {"type": "STRING"},
-            "gorsel_prompt": {"type": "STRING"},
-            "kart_baslik": {"type": "STRING"},
-            "vurgu_kelime": {"type": "STRING"},
-            "sahne_2_yanilgi": {"type": "STRING"},
-            "sahne_3_kural": {"type": "STRING"},
-            "sahne_4_istisna": {"type": "STRING"},
-            "daire_ve_karar_no": {"type": "STRING"},
-            "kart_ozet": {"type": "STRING"},
-            "pratik_sonuc": {"type": "STRING"},
-            "instagram_caption": {"type": "STRING"},
-            "kaynak_url": {"type": "STRING"},
-            "blog_baslik": {"type": "STRING"},
-            "blog_kategori": {"type": "STRING"},
-            "blog_ozet": {"type": "STRING"},
-            "blog_html": {"type": "STRING"},
-            "x_tweet_1": {"type": "STRING"},
-            "x_tweet_2": {"type": "STRING"},
-        },
-        "required": [
-            "gundem_konusu",
-            "kategori",
-            "gorsel_tema",
-            "gorsel_prompt",
-            "kart_baslik",
-            "vurgu_kelime",
-            "sahne_2_yanilgi",
-            "sahne_3_kural",
-            "sahne_4_istisna",
-            "daire_ve_karar_no",
-            "kart_ozet",
-            "pratik_sonuc",
-            "instagram_caption",
-            "blog_baslik",
-            "blog_kategori",
-            "blog_ozet",
-            "blog_html",
-            "x_tweet_1",
-            "x_tweet_2",
-        ],
-    }
-
-    payload = {
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseSchema": response_schema,
-            "maxOutputTokens": 8192,
-        },
-        "contents": [{"parts": [{"text": prompt}]}],
-    }
-    data = None
-    last_gemini_exc = None
-    for model_name in candidate_models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-        for parse_attempt in range(1, 3):
-            try:
-                resp = http_request_with_retry(
-                    "POST",
-                    url,
-                    retries=3,
-                    delay=8,
-                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                    json=payload,
-                    timeout=60,
-                )
-                body = resp.json()
-                parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                raw_text = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict) and not p.get("thought"))
-                cleaned = re.sub(r"```json|```", "", raw_text, flags=re.IGNORECASE).strip()
-                if not cleaned:
-                    raise RuntimeError("Gemini yanıtından metin ayıklanamadı.")
-                parsed = json.loads(cleaned, strict=False)
-                if not isinstance(parsed, dict):
-                    raise RuntimeError("Gemini yanıtı JSON nesnesi değil.")
-                data = parsed
-                if model_name != primary_model:
-                    print(f"  [Bilgi] Yedek Gemini modeliyle içerik üretildi: {model_name}")
-                break
-            except Exception as exc:
-                last_gemini_exc = exc
-                print(f"  [Uyarı] Gemini ({model_name}, deneme {parse_attempt}/2) hatası: {exc}")
-                time.sleep(3)
-        if data is not None:
-            break
-
-    if data is None:
-        raise RuntimeError(f"Tüm Gemini modelleri başarısız oldu: {last_gemini_exc}")
-    required_fields = [
-        "gundem_konusu",
-        "kart_baslik",
-        "daire_ve_karar_no",
-        "instagram_caption",
-        "blog_baslik",
-        "blog_html",
-    ]
-    for field in required_fields:
-        if not data.get(field):
-            raise RuntimeError(f"Gemini JSON çıktısında eksik alan: {field}")
-
-    data["kart_baslik"] = fix_turkish_title(data["kart_baslik"])
-    data["blog_baslik"] = fix_turkish_title(data["blog_baslik"])
-    data.setdefault("kaynak_url", "https://karararama.yargitay.gov.tr")
-    clean_blog_kat = sanitize_category(data.get("blog_kategori", ""), fallback="")
-    clean_kat = sanitize_category(data.get("kategori", ""), fallback="")
-    data["kategori"] = clean_kat or clean_blog_kat or "Hukuk"
-    data["blog_kategori"] = clean_blog_kat or data["kategori"]
-    data["gorsel_tema"] = sanitize_theme(data.get("gorsel_tema", ""), data["kategori"])
-    data["gorsel_prompt"] = str(data.get("gorsel_prompt") or "luxury dark legal desk leather book warm lamp").strip()
-    data["vurgu_kelime"] = str(data.get("vurgu_kelime") or "").strip()
-
-    fallback_ozet = str(data.get("kart_ozet") or data.get("sahne_3_kural") or "").strip()
-    fallback_sonuc = str(data.get("pratik_sonuc") or data.get("sahne_4_istisna") or fallback_ozet[:170]).strip()
-    data["kart_ozet"] = fallback_ozet or "Yargıtay yerleşik içtihadına göre somut olayın şartları birlikte değerlendirilir."
-    data["pratik_sonuc"] = fallback_sonuc or data["kart_ozet"][:170]
-
-    data["sahne_2_yanilgi"] = str(data.get("sahne_2_yanilgi") or data["kart_ozet"][:110]).strip()
-    data["sahne_3_kural"] = str(data.get("sahne_3_kural") or data["kart_ozet"][:120]).strip()
-    data["sahne_4_istisna"] = str(data.get("sahne_4_istisna") or data["pratik_sonuc"][:120]).strip()
-
-    data.setdefault("blog_ozet", data["kart_ozet"][:220])
-    data.setdefault("x_tweet_1", f"{data['kart_baslik']}\n\n{data['sahne_3_kural']}"[:265])
-    data.setdefault("x_tweet_2", data["sahne_4_istisna"][:265])
-    return data
+    if not dry_run:
+        tr_today = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
+        if content.get("yayin_tarihi") != tr_today:
+            raise RuntimeError(f"İçerik bugünün ({tr_today}) onaylı içeriği değil: {content.get('yayin_tarihi')}")
+        new_title = _tr_lower(content["kart_baslik"]).strip(" ?.!")
+        if any(_tr_lower(row.get("cardTitle", "")).strip(" ?.!") == new_title for row in published):
+            raise RuntimeError(f"Bu başlık daha önce paylaşılmış: {content['kart_baslik']}")
+    return content
 
 
 def _extract_interaction_media(resp_json: dict, media_type: str) -> tuple[bytes, str]:
@@ -1379,14 +1088,7 @@ def main() -> None:
             )
             return
 
-    recent_topics = [
-        f"{row['topic']} ({row['cardTitle']})" if row.get("cardTitle") else row["topic"]
-        for row in published
-        if row.get("topic")
-    ]
-
-    basliklar = fetch_rss_headlines(recent_topics, limit=24)
-    content = generate_legal_content(basliklar, recent_topics)
+    content = load_approved_content(published, dry_run)
     blog_words = len(re.sub(r"<[^>]+>", " ", content["blog_html"]).split())
     print(f"Seçilen konu: {content['gundem_konusu']} | Kategori: {content['kategori']} | Tema: {content['gorsel_tema']}")
     print(f"Sahne 1 (Kanca): {content['kart_baslik']} [Vurgu: {content['vurgu_kelime']}]")

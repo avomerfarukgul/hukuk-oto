@@ -1,13 +1,17 @@
 name: Günlük Gündem + Yargıtay Instagram & Blog Botu
 
+# Zamanlama YOK. Yalnız avukatın onayladığı içerik dosyasıyla elle (gh workflow run) başlatılır.
 on:
-  schedule:
-    # Ana tetikleme: 18:17 TR (15:17 UTC) + Yedek tetikleme: 19:17 TR (16:17 UTC)
-    # bot.py aynı gün içinde zaten yayın yapıldıysa ikinci tetiklemeyi otomatik pas geçer.
-    - cron: '17 15 * * *'
-    - cron: '17 16 * * *'
   workflow_dispatch:
     inputs:
+      icerik_dosyasi:
+        description: 'Onaylı içerik dosyası (ör. icerik/2026-12-25.json)'
+        required: true
+        type: string
+      icerik_sha256:
+        description: 'Onaylanan dosyanın SHA-256 özeti'
+        required: true
+        type: string
       dry_run:
         description: 'Sadece test üretimi yap (Instagram/Facebook/Web/Telegram yayını yapma)'
         required: false
@@ -30,12 +34,14 @@ jobs:
   publish-daily-legal-post:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Gerçek yayın yalnız main dalından yapılabilir
+    if: ${{ inputs.dry_run || github.ref == 'refs/heads/main' }}
 
     steps:
       - name: Depoyu indir
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
 
       - name: Python 3.12 kur
         uses: actions/setup-python@v5
@@ -58,7 +64,8 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
           FORCE_RUN: ${{ inputs.force_run || 'false' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          ICERIK_DOSYASI: ${{ inputs.icerik_dosyasi }}
+          ICERIK_SHA256: ${{ inputs.icerik_sha256 }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
