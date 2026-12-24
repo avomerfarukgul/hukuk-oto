@@ -1,23 +1,14 @@
 {
   "yayin_tarihi": "2000-01-01",
-  "gundem_konusu": "DENEME içeriği, yayınlanmaz",
-  "kategori": "Hukuk",
-  "gorsel_tema": "ceza",
-  "gorsel_prompt": "empty courthouse corridor with warm light, no people",
-  "kart_baslik": "Bu bir deneme başlığı mıdır?",
-  "vurgu_kelime": "deneme başlığı",
-  "sahne_2_yanilgi": "Bu cümle yalnız sistemi denemek için yazıldı.",
-  "sahne_3_kural": "Bu sahnede onaylı metnin aynen göründüğü kontrol edilir.",
-  "sahne_4_istisna": "Bu dosya hiçbir zaman yayınlanmaz.",
-  "daire_ve_karar_no": "Deneme • Karar yok",
+  "kanallar": [
+    "instagram",
+    "facebook"
+  ],
+  "gundem_konusu": "DENEME, yayınlanmaz",
+  "kart_baslik": "Deneme başlığı",
+  "daire_ve_karar_no": "Karar yok",
   "kaynak_url": "https://karararama.yargitay.gov.tr",
-  "kart_ozet": "Deneme özeti.",
-  "pratik_sonuc": "Deneme sonucu.",
-  "instagram_caption": "Deneme açıklaması.",
-  "blog_baslik": "Deneme makalesi",
-  "blog_kategori": "Hukuk",
-  "blog_ozet": "Deneme özeti.",
-  "blog_html": "<h2>Deneme</h2><p>Yayınlanmaz.</p>",
-  "x_tweet_1": "Deneme 1",
-  "x_tweet_2": "Deneme 2"
+  "instagram_caption": "Deneme. Genel bilgilendirme amaçlıdır.",
+  "video_dosyasi": "test/ornek.mp4",
+  "video_sha256": "767f8e7dd4c85f6100897b154d244aef12aa8026c88b5c00db22003a732e3636"
 }

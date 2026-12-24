@@ -1,4 +1,4 @@
-name: Günlük Gündem + Yargıtay Instagram & Blog Botu
+name: Onaylı Hukuk Paylaşımı
 
 # Zamanlama YOK. Yalnız avukatın onayladığı içerik dosyasıyla elle (gh workflow run) başlatılır.
 on:
@@ -14,11 +14,6 @@ on:
         type: string
       dry_run:
         description: 'Sadece test üretimi yap (Instagram/Facebook/Web/Telegram yayını yapma)'
-        required: false
-        default: false
-        type: boolean
-      force_run:
-        description: 'Bugün zaten yayın yapılmış olsa bile zorla tekrar çalıştır'
         required: false
         default: false
         type: boolean
@@ -49,21 +44,12 @@ jobs:
           python-version: '3.12'
           cache: 'pip'
 
-      - name: FFmpeg ve Türkçe uyumlu fontları kur
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-liberation fonts-dejavu-core
-
-      - name: Python bağımlılıklarını ve Chromium'u kur
-        run: |
-          pip install -r requirements.txt
-          playwright install --with-deps chromium
+      - name: Python bağımlılıklarını kur
+        run: pip install -r requirements.txt
 
       - name: Otomasyonu çalıştır
         env:
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
-          FORCE_RUN: ${{ inputs.force_run || 'false' }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ICERIK_DOSYASI: ${{ inputs.icerik_dosyasi }}
           ICERIK_SHA256: ${{ inputs.icerik_sha256 }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
@@ -75,18 +61,7 @@ jobs:
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
           FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
           FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
-          BLOG_API_URL: ${{ vars.BLOG_API_URL || 'https://gulavukatlik.com/yonetim/api-makale-ekle.php' }}
-          BLOG_API_KEY: ${{ secrets.BLOG_API_KEY }}
-          BLOG_AUTHOR: ${{ vars.BLOG_AUTHOR || 'omer' }}
-          IG_HANDLE: ${{ vars.IG_HANDLE || '@avukatomerfarukgul' }}
         run: python src/bot.py
-
-      - name: Test dosyalarını sakla (yalnızca dry_run modunda)
-        if: ${{ inputs.dry_run }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: dry-run-media
-          path: output/
 
       - name: Paylaşılan konu arşivini kaydet
         if: ${{ !inputs.dry_run && always() }}
