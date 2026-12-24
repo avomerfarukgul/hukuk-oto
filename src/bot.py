@@ -11,7 +11,6 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -179,65 +178,6 @@ def _tr_lower(text: str) -> str:
         .replace("Ç", "ç")
         .lower()
     )
-
-
-def fix_turkish_title(title: str) -> str:
-    """Başlıklardaki soru ekleri, bağlaçlar ve çift soru kalıplarını Türkçe imlaya göre düzeltir."""
-    fixed = str(title).strip()
-    fixed = re.sub(
-        r"(?<=\s)(Mı|Mi|Mu|Mü|Mıdır|Midir|Mudur|Müdür|Mısınız|Misiniz)(?=[\s\?!.,]|$)",
-        lambda m: _tr_lower(m.group(1)),
-        fixed,
-    )
-    fixed = re.sub(
-        r"(?<=\s)(Ve|Veya|İle|Ya Da|De|Da)(?=\s)",
-        lambda m: _tr_lower(m.group(1)),
-        fixed,
-    )
-    has_question_word = bool(
-        re.search(
-            r"\b(hangi|nasıl|nelerdir|nedir|neden|niçin|kaç|kimler|nerede|ne zaman|ne yapılır|ne olur|ne kadar)\b",
-            _tr_lower(fixed),
-        )
-    )
-    if has_question_word:
-        fixed = re.sub(r"\s+(mı|mi|mu|mü)\s*\?$", "?", fixed)
-    if not fixed.endswith("?") and (
-        has_question_word
-        or re.search(r"\b(nedir|nelerdir|mıdır|midir|mudur|müdür|mı|mi|mu|mü)$", _tr_lower(fixed))
-    ):
-        fixed = fixed.rstrip(".") + "?"
-    return fixed
-
-
-def sanitize_category(value: str, fallback: str = "Hukuk") -> str:
-    """Gemini'nin şema örneğini veya aşırı uzun kategori metnini döndürmesini engeller."""
-    cleaned = str(value or "").strip()
-    if not cleaned or "(" in cleaned or "örn:" in _tr_lower(cleaned) or len(cleaned) > 35:
-        return fallback
-    return cleaned
-
-
-def sanitize_theme(value: str, kategori: str = "") -> str:
-    raw = _tr_lower(value).strip()
-    if raw in WIKIMEDIA_THEME_QUERIES:
-        return raw
-    kat_l = _tr_lower(kategori)
-    if "kira" in kat_l or "konut" in kat_l or "gayrimenkul" in kat_l or "eşya" in kat_l:
-        return "kira"
-    if "iş" in kat_l:
-        return "is"
-    if "bilişim" in kat_l or "banka" in kat_l:
-        return "bilisim"
-    if "trafik" in kat_l or "sigorta" in kat_l:
-        return "trafik"
-    if "tüketici" in kat_l:
-        return "tuketici"
-    if "aile" in kat_l:
-        return "aile"
-    if "miras" in kat_l:
-        return "miras"
-    return "ceza"
 
 
 def _prepare_spoken_turkish(text: str) -> str:
