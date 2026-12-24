@@ -1,0 +1,113 @@
+{
+ "yayin_tarihi": "2026-12-24",
+ "kanallar": [
+  "instagram",
+  "facebook"
+ ],
+ "gundem_konusu": "Tazminat sözüyle alınan istifa dilekçesi",
+ "kart_baslik": "Dilekçede kendi isteğimle yazıyordu, Yargıtay istifa saymadı",
+ "daire_ve_karar_no": "Yargıtay (Kapatılan) 22. Hukuk Dairesi, 2016/20202 E., 2019/18565 K., 09.10.2019",
+ "kaynak_url": "https://karararama.yargitay.gov.tr",
+ "instagram_caption": "Dilekçede \"kendi isteğimle\" yazıyordu. Yargıtay yine de istifa saymadı.\n\nAltı yıllık bir güvenlik görevlisi. İşyerinde personel azaltılacak, çıkarılacaklar arasında o da var. \"Kendin ayrılırsan kıdem tazminatını alman için yardımcı oluruz\" deniyor. İmzalıyor. Tazminat için dava açması gerekiyor, ilk mahkeme de reddediyor.\n\nYargıtay ise kâğıttaki cümleyle yetinmedi, o cümlenin neden yazıldığına baktı.\n\nİşin ilginç yanı şu: Bu davada bir e-posta işçinin lehine delil oldu. 2026'da karara bağlanan başka bir davada ise işçinin kendi yazdığı e-posta istifa sayıldı. Yani sonucu belgenin adı değil, olayın bütünü belirliyor.\n\nKaynak: Yargıtay (Kapatılan) 22. HD, 2016/20202 E., 2019/18565 K., 09.10.2019; Yargıtay 9. HD, 2026/1108 E., 2026/3236 K., 15.04.2026.\n\nVideodaki yazışma ve belge temsilîdir. Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.",
+ "video": {
+  "kisi": "İşveren",
+  "kisi_simge": "İ",
+  "ses": [
+   "İşveren şöyle dedi: İstifa et, tazminatını yatıracağız.",
+   "Altı yıllık çalışan güvendi, dilekçeyi imzaladı.",
+   "Sonra ne oldu? İstifa ettin, tazminat yok.",
+   "İlk mahkeme de davayı reddetti.",
+   "Ama Yargıtay bu kararı bozdu.",
+   "Çünkü tazminat sözüyle alınan istifa, gerçek istifa sayılmaz.",
+   "Bu, tanık dahil her türlü delille ispatlanabilir.",
+   "Ama her olay, kendi delillerine göre değerlendirilir."
+  ],
+  "mesajlar": [
+   {
+    "kim": "o",
+    "metin": "Personel azaltıyoruz.",
+    "sahne": 0,
+    "oran": -1
+   },
+   {
+    "kim": "o",
+    "metin": "Sen istifa et, tazminatını yatıracağız",
+    "sahne": 0,
+    "oran": 0.02
+   },
+   {
+    "kim": "b",
+    "metin": "Kesin mi? 6 yılım var",
+    "sahne": 0,
+    "oran": 0.6
+   },
+   {
+    "kim": "o",
+    "metin": "Söz.",
+    "sahne": 0,
+    "oran": 0.9
+   },
+   {
+    "kim": "b",
+    "metin": "📄 istifa dilekçesi",
+    "sahne": 1,
+    "oran": 0.45
+   },
+   {
+    "kim": "z",
+    "metin": "Bir süre sonra",
+    "sahne": 2,
+    "oran": 0
+   },
+   {
+    "kim": "b",
+    "metin": "Tazminatım yatmadı?",
+    "sahne": 2,
+    "oran": 0.06
+   },
+   {
+    "kim": "k",
+    "metin": "İstifa ettin. Tazminat yok.",
+    "sahne": 2,
+    "oran": 0.4
+   }
+  ],
+  "sahne4": {
+   "ust": "İlk mahkeme",
+   "damga": "DAVA\nREDDEDİLDİ"
+  },
+  "sahne5": {
+   "ust": "Yargıtay",
+   "damga": "BOZDU"
+  },
+  "kural": {
+   "once": "Tazminat sözüyle alınan",
+   "ustu_cizili": "istifa",
+   "sonra": "gerçek istifa değil"
+  },
+  "ispat": {
+   "baslik": "İspat için",
+   "maddeler": [
+    "👥 Tanık",
+    "📧 E-posta",
+    "📁 Diğer deliller"
+   ],
+   "kunye": "Yargıtay (Kapatılan) 22. Hukuk Dairesi\n2016/20202 E., 2019/18565 K., 09.10.2019"
+  },
+  "son": {
+   "baslik": "Her olay kendi\ndelillerine göre\ndeğerlendirilir",
+   "alt": "Genel bilgilendirme amaçlıdır.\nYazışma ve belge temsilîdir."
+  },
+  "kanca": {
+   "ses": "Dilekçede, kendi isteğimle yazıyordu. Yargıtay yine de istifa saymadı.",
+   "belge": "İSTİFA DİLEKÇESİ",
+   "vurgu": "“Kendi isteğimle ayrılıyorum”",
+   "damga": "YARGITAY:\nİSTİFA SAYILMADI",
+   "oran": 0.55
+  },
+  "konusan": "en-US-BrianMultilingualNeural",
+  "hiz": "+5%"
+ },
+ "video_dosyasi": "icerik/2026-12-24.mp4",
+ "video_sha256": "8c07c2a9c3d234f0578a4e659acb7d22e0910b0a1831c5848381a9aa8ad5d715"
+}

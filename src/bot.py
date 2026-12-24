@@ -360,7 +360,9 @@ def publish_facebook_reel(video_url: str, caption: str) -> str:
 def main() -> None:
     dry_run = os.getenv("DRY_RUN", "false").strip().lower() == "true"
     published = load_published_topics()
-    if not dry_run:
+    # Avukat aynı gün ikinci bir paylaşımı açıkça istediyse; aynı başlık kontrolü yine geçerli
+    second_ok = os.getenv("IKINCI_PAYLASIM", "false").strip().lower() == "true"
+    if not dry_run and not second_ok:
         if already_published_today(published):
             raise RuntimeError("Bugün zaten yayın kaydı var, ikinci paylaşım yapılmadı.")
         ig_already, ig_existing_id = already_published_on_instagram_today()
