@@ -1,0 +1,103 @@
+{
+ "yayin_tarihi": "2026-12-25",
+ "kanallar": [
+  "instagram",
+  "facebook"
+ ],
+ "gundem_konusu": "Açıklamasız havale ve borç para",
+ "kart_baslik": "Aynı davada iki farklı sonuç: dekonttaki açıklama satırı",
+ "daire_ve_karar_no": "Yargıtay 3. Hukuk Dairesi, 2026/1106 E., 2026/5457 K., 07.10.2026",
+ "kaynak_url": "https://karararama.yargitay.gov.tr",
+ "instagram_caption": "Aynı gönderen, aynı alıcı, aynı dava. 97.000 TL için talep kabul edildi, 152.000 TL için reddedildi.\n\nFark, dekontların açıklama satırındaydı. Bir kısmında \"Borç Para\" yazıyordu, bir kısmında hiçbir şey yazmıyordu.\n\nÇünkü havale, kural olarak var olan bir borcun ödendiğini gösterir. Açıklama yoksa paranın borç verildiğini gönderen ispatlar.\n\nAz bilinen yanı şu: \"Borç\" yazmak da her zaman yetmiyor. Yine 2026'da, iki kardeş arasındaki 2.591.000 TL'lik havalede \"borç verilmiş\" yazıyordu. Yargıtay, davalının tanıkları dinlenmeden verilen kabul kararını bozdu. Kardeşler arasında tanık dinlenebiliyor.\n\nHer olay kendi delillerine göre değerlendirilir.\n\nKaynak: Yargıtay 3. HD, 2026/1106 E., 2026/5457 K., 07.10.2026; 2026/1198 E., 2026/3941 K., 18.06.2026.\n\nVideodaki belgeler temsilîdir. Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.",
+ "video": {
+  "tarz": "karsilastirma",
+  "konusan": "tr-TR-AhmetNeural",
+  "hiz": "+12%",
+  "kartlar": [
+   {
+    "baslik": "HAVALELERİN TOPLAMI",
+    "tutar": "97.000 TL",
+    "not": "",
+    "aciklama": "Borç Para",
+    "damga": "KABUL"
+   },
+   {
+    "baslik": "HAVALELERİN TOPLAMI",
+    "tutar": "152.000 TL",
+    "not": "",
+    "aciklama": "",
+    "damga": "RET"
+   }
+  ],
+  "taraflar": [
+   {
+    "kim": "Parayı gönderen",
+    "soz": "“Borç verdim.”"
+   },
+   {
+    "kim": "Parayı alan",
+    "soz": "“Borç almadım.”"
+   }
+  ],
+  "onama": "YARGITAY ONADI",
+  "kural": "<u>Kural olarak</u>Havale,<br><em>borç ödemesi</em><br>sayılır.",
+  "ispat": "Borç verdiğini<br><em>gönderen</em> ispatlar.",
+  "kunye": "Yargıtay 3. Hukuk Dairesi\n2026/1106 E., 2026/5457 K., 07.10.2026",
+  "son": {
+   "baslik": "Her olay kendi\ndelillerine göre\ndeğerlendirilir",
+   "alt": "Genel bilgilendirme amaçlıdır.\nBelgeler temsilîdir."
+  },
+  "birim": [
+   {
+    "ses": "Aynı davada iki farklı sonuç.",
+    "yazi": "Aynı davada iki farklı sonuç."
+   },
+   {
+    "ses": "Fark, dekonttaki açıklama satırındaydı.",
+    "yazi": "Fark, dekonttaki açıklama satırındaydı."
+   },
+   {
+    "ses": "Parayı gönderen, borç verdiğini söyledi.",
+    "yazi": "Parayı gönderen, borç verdiğini söyledi."
+   },
+   {
+    "ses": "Alan ise borç almadığını savundu.",
+    "yazi": "Alan ise borç almadığını savundu."
+   },
+   {
+    "ses": "Bazı dekontlarda borç para yazıyordu.",
+    "yazi": "Bazı dekontlarda “Borç Para” yazıyordu."
+   },
+   {
+    "ses": "Bunlar için talep kabul edildi.",
+    "yazi": "Bunlar için talep kabul edildi."
+   },
+   {
+    "ses": "Bazılarında ise hiç açıklama yoktu.",
+    "yazi": "Bazılarında ise hiç açıklama yoktu."
+   },
+   {
+    "ses": "Yüz elli iki bin liralık bu bölüm reddedildi.",
+    "yazi": "152.000 liralık bu bölüm reddedildi."
+   },
+   {
+    "ses": "Yargıtay da kararı onadı.",
+    "yazi": "Yargıtay da kararı onadı."
+   },
+   {
+    "ses": "Çünkü havale, kural olarak borç ödemesi sayılır.",
+    "yazi": "Çünkü havale, kural olarak borç ödemesi sayılır."
+   },
+   {
+    "ses": "Borç verdiğini, gönderen ispatlar.",
+    "yazi": "Borç verdiğini, gönderen ispatlar."
+   },
+   {
+    "ses": "Her olay, kendi delillerine göre değerlendirilir.",
+    "yazi": "Her olay, kendi delillerine göre değerlendirilir."
+   }
+  ]
+ },
+ "video_dosyasi": "icerik/2026-12-25.mp4",
+ "video_sha256": "b0040760366ee24815b978ed148395c23197da93e90ce4cb715246fc357c3321"
+}
