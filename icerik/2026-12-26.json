@@ -1,0 +1,96 @@
+{
+ "yayin_tarihi": "2026-12-26",
+ "kanallar": [
+  "instagram",
+  "facebook"
+ ],
+ "gundem_konusu": "Tarihsiz imzalanan tahliye taahhütnamesi",
+ "kart_baslik": "Tahliye taahhütnamesindeki tek ifade kiracının aleyhine oldu",
+ "daire_ve_karar_no": "Yargıtay 3. Hukuk Dairesi, 2022/8307 E., 2023/168 K., 21.02.2023",
+ "kaynak_url": "https://karararama.yargitay.gov.tr",
+ "instagram_caption": "Kiracı, tahliye taahhütnamesini tarih atmadan imzaladığını söyledi. Belgedeki bir ifade ise onun aleyhine oldu.\n\nDepo olarak kiralanan bir işyeri. Kira 15.01.2020'de başlıyor, taahhütnamede 14.02.2020 yazıyor. Kiracıya göre belge sözleşmeyle birlikte imzalanmış, tarih sonradan eklenmişti. Ancak metinde \"içinde kiracı olarak bulunduğum\" deniyordu. İstinaf, belgenin sonradan düzenlendiğini buradan çıkardı. Yargıtay onadı.\n\n2021 tarihli başka bir kararda ise kiraya veren, taahhütnameyi sözleşme yapılırken aldığını duruşmada kendisi söylemişti. Hukuk Genel Kurulu, oy çokluğuyla, ispat yükünün yine kiracıda olduğunu kabul etti.\n\nKanun, taahhüdün teslimden sonra verilmesini arar. Her olay kendi delillerine göre değerlendirilir.\n\nKaynak: Yargıtay 3. HD, 2022/8307 E., 2023/168 K., 21.02.2023; HGK, 2017/975 E., 2021/1108 K., 28.09.2021.\n\nVideodaki belge temsilîdir. Bu paylaşım genel bilgilendirme amaçlıdır, hukuki mütalaa niteliği taşımaz.",
+ "video": {
+  "tarz": "zaman",
+  "konusan": "tr-TR-AhmetNeural",
+  "hiz": "+12%",
+  "belge": {
+   "baslik": "TAHLİYE TAAHHÜTNAMESİ",
+   "once": "",
+   "vurgu": "İçinde kiracı olarak bulunduğum",
+   "sonra": "işyerini 15.01.2021 tarihinde tahliye edeceğimi taahhüt ederim.",
+   "tarih": "14.02.2020"
+  },
+  "noktalar": [
+   {
+    "t": "15.01.2020",
+    "a": "Kira başladı"
+   },
+   {
+    "t": "14.02.2020",
+    "a": "Taahhütnamedeki tarih"
+   }
+  ],
+  "iddia": "Kiracıya göre\nburada imzalandı",
+  "istinaf": "KİRA BAŞLADIKTAN\nSONRA DÜZENLENMİŞ",
+  "onama": "YARGITAY ONADI",
+  "kural": "<u>Kiracı, aksini</u><em>yazılı delille</em><br>ispatlayamadı.",
+  "ispat": "<u>Kanunda aranan</u>Taahhüt,<br><em>teslimden sonra</em><br>verilmeli.",
+  "kunye": "Yargıtay 3. Hukuk Dairesi\n2022/8307 E., 2023/168 K., 21.02.2023",
+  "son": {
+   "baslik": "Her olay kendi\ndelillerine göre\ndeğerlendirilir",
+   "alt": "Genel bilgilendirme amaçlıdır.\nBelge temsilîdir."
+  },
+  "birim": [
+   {
+    "ses": "Kiracı, tahliye taahhüdünü tarihsiz imzaladığını söyledi.",
+    "yazi": "Kiracı, tahliye taahhüdünü tarihsiz imzaladığını söyledi."
+   },
+   {
+    "ses": "Ama bir ifade aleyhine oldu.",
+    "yazi": "Ama bir ifade aleyhine oldu."
+   },
+   {
+    "ses": "Kira, Ocak iki bin yirmide başladı.",
+    "yazi": "Kira, Ocak 2020’de başladı."
+   },
+   {
+    "ses": "Taahhütteki tarih, bir ay sonrasıydı.",
+    "yazi": "Taahhütteki tarih, bir ay sonrasıydı."
+   },
+   {
+    "ses": "Kiracıya göre, sözleşmeyle birlikte imzalanmıştı.",
+    "yazi": "Kiracıya göre, sözleşmeyle birlikte imzalanmıştı."
+   },
+   {
+    "ses": "Tarihin sonradan eklendiğini savundu.",
+    "yazi": "Tarihin sonradan eklendiğini savundu."
+   },
+   {
+    "ses": "Ama metinde, kiracı olarak bulunduğum yazıyordu.",
+    "yazi": "Ama metinde “kiracı olarak bulunduğum” yazıyordu."
+   },
+   {
+    "ses": "İstinaf, bu ifadeye dayandı.",
+    "yazi": "İstinaf, bu ifadeye dayandı."
+   },
+   {
+    "ses": "Yargıtay, tahliye kararını onadı.",
+    "yazi": "Yargıtay, tahliye kararını onadı."
+   },
+   {
+    "ses": "Kiracı, aksini yazılı delille ispatlayamadı.",
+    "yazi": "Kiracı, aksini yazılı delille ispatlayamadı."
+   },
+   {
+    "ses": "Kanuna göre taahhüt, teslimden sonra verilmeli.",
+    "yazi": "Kanuna göre taahhüt, teslimden sonra verilmeli."
+   },
+   {
+    "ses": "Her olay, kendi delillerine göre değerlendirilir.",
+    "yazi": "Her olay, kendi delillerine göre değerlendirilir."
+   }
+  ]
+ },
+ "video_dosyasi": "icerik/2026-12-26.mp4",
+ "video_sha256": "4563c521d6978898b2c98271068570d1c1ac65979d8ea0c1592e59dcde80878b"
+}
