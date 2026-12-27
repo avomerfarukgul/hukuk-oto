@@ -146,6 +146,34 @@ REQUIRED_CONTENT_FIELDS = [
     "video_sha256",
 ]
 ALLOWED_CHANNELS = {"instagram", "facebook"}
+BLOG_API_URL = "https://gulavukatlik.com/yonetim/api-makale-ekle.php"
+ARTICLE_FIELDS = ["baslik", "ozet", "kategori", "html", "kapak_dosyasi", "kapak_sha256"]
+ARTICLE_TAGS = {"h2", "h3", "p", "ul", "ol", "li", "strong", "em", "blockquote"}
+
+
+def validate_article(article: dict, content: dict, published: list[dict], dry_run: bool) -> None:
+    """Site makalesi: video ile aynı karara dayanır; link, etiket ve yönlendirme taşımaz (m.7/e)."""
+    for field in ARTICLE_FIELDS:
+        if not str(article.get(field) or "").strip():
+            raise RuntimeError(f"Makalede eksik alan: {field}")
+    body = article["html"]
+    tags = re.findall(r"<\s*/?\s*([a-zA-Z0-9]+)([^>]*)>", body)
+    if any(name not in ARTICLE_TAGS or attrs.strip() for name, attrs in tags) or body.count("<") != len(tags):
+        raise RuntimeError("Makalede izin verilmeyen HTML etiketi var.")
+    text = " ".join([article["baslik"], article["ozet"], re.sub(r"<[^>]+>", " ", body)])
+    if re.search(r"https?://|www\.|\.com|#|@", text):
+        raise RuntimeError("Makalede link, etiket veya hesap adı var (Reklam Yasağı Yön. m.7/e).")
+    numbers = re.findall(r"\d{4}/\d+", content["daire_ve_karar_no"])
+    if not numbers or any(no not in text for no in numbers):
+        raise RuntimeError("Makalede videonun dayandığı kararın künyesi yok.")
+    cover = (ROOT_DIR / article["kapak_dosyasi"]).resolve()
+    if ROOT_DIR not in cover.parents or not cover.is_file():
+        raise RuntimeError(f"Makale kapağı bulunamadı: {article['kapak_dosyasi']}")
+    if hashlib.sha256(cover.read_bytes()).hexdigest() != article["kapak_sha256"].lower():
+        raise RuntimeError("Makale kapağı onaylanan görselle aynı değil, yayın yapılmadı.")
+    title = _tr_lower(article["baslik"]).strip(" ?.!")
+    if not dry_run and any(_tr_lower(row.get("blogTitle") or "").strip(" ?.!") == title for row in published):
+        raise RuntimeError(f"Bu makale başlığı daha önce kullanılmış: {article['baslik']}")
 
 
 def load_approved_content(published: list[dict], dry_run: bool) -> dict:
@@ -180,6 +208,9 @@ def load_approved_content(published: list[dict], dry_run: bool) -> dict:
         raise RuntimeError(f"Video bulunamadı: {content['video_dosyasi']}")
     if hashlib.sha256(video.read_bytes()).hexdigest() != content["video_sha256"].lower():
         raise RuntimeError("Video onaylanan video ile aynı değil, yayın yapılmadı.")
+
+    if content.get("makale"):
+        validate_article(content["makale"], content, published, dry_run)
 
     if not dry_run:
         tr_today = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
@@ -357,6 +388,44 @@ def publish_facebook_reel(video_url: str, caption: str) -> str:
         return ""
 
 
+def publish_article(article: dict, slug: str) -> str:
+    """Onaylı makaleyi gulavukatlik.com'a ekler. Çift makale olmasın diye gönderim yinelenmez."""
+    print("Site makalesi yayınlanıyor...")
+    try:
+        api_key = env_required("BLOG_API_KEY")
+        cover_url = upload_to_cloudinary(
+            ROOT_DIR / article["kapak_dosyasi"], "image", "hukuk-bot/blog-covers", f"blog-{slug}"
+        )
+        resp = http_request_with_retry(
+            "POST",
+            BLOG_API_URL,
+            retries=1,
+            headers={
+                "X-API-KEY": api_key,
+                "Accept": "application/json",
+                "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            },
+            json={
+                "title": article["baslik"],
+                "summary": article["ozet"],
+                "content_html": article["html"],
+                "category": article["kategori"],
+                "image_url": cover_url,
+                "author": "omer",
+            },
+            timeout=60,
+        )
+        url = str(resp.json().get("url") or "").strip()
+        if not url:
+            raise RuntimeError(f"Site makale adresi döndürmedi: {resp.text[:250]}")
+        print(f"Site makalesi yayınlandı: {url}")
+        return url
+    except Exception as exc:
+        print(f"[Uyarı] Site makalesi doğrulanamadı, yeniden göndermeden önce siteye bakın: {exc}")
+        send_telegram_error(f"Site makalesi uyarısı (Instagram yayınlandı): {exc}")
+        return ""
+
+
 def main() -> None:
     dry_run = os.getenv("DRY_RUN", "false").strip().lower() == "true"
     published = load_published_topics()
@@ -371,6 +440,8 @@ def main() -> None:
 
     content = load_approved_content(published, dry_run)
     print(f"Konu: {content['gundem_konusu']} | Kanallar: {', '.join(content['kanallar'])}")
+    article = content.get("makale")
+    print(f"Makale: {article['baslik'] if article else 'yok'}")
     if dry_run:
         print("DRY_RUN=true: içerik ve video doğrulandı, hiçbir yere gönderilmedi.")
         return
@@ -380,9 +451,12 @@ def main() -> None:
     caption = content["instagram_caption"]
     instagram_media_id = publish_instagram_reels(video_url, caption)
     facebook_reel_id = ""
+    article_url = ""
     try:
         if "facebook" in content["kanallar"]:
             facebook_reel_id = publish_facebook_reel(video_url, caption)
+        if article:
+            article_url = publish_article(article, slug)
     finally:
         save_published_topic(
             {
@@ -392,6 +466,8 @@ def main() -> None:
                 "source": content["daire_ve_karar_no"],
                 "instagramMediaId": instagram_media_id,
                 "facebookReelId": facebook_reel_id,
+                "blogTitle": article["baslik"] if article else "",
+                "blogUrl": article_url,
             }
         )
     print("Tamamlandı ve arşive kaydedildi.")
