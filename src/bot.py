@@ -142,9 +142,9 @@ REQUIRED_CONTENT_FIELDS = [
     "daire_ve_karar_no",
     "kaynak_url",
     "instagram_caption",
-    "video_dosyasi",
-    "video_sha256",
 ]
+VIDEO_FIELDS = ["video_dosyasi", "video_sha256"]
+MAX_IMAGES = 10  # Instagram kaydırmalı gönderi sınırı
 ALLOWED_CHANNELS = {"instagram", "facebook"}
 BLOG_API_URL = "https://gulavukatlik.com/yonetim/api-makale-ekle.php"
 ARTICLE_FIELDS = ["baslik", "ozet", "kategori", "html", "kapak_dosyasi", "kapak_sha256"]
@@ -176,6 +176,26 @@ def validate_article(article: dict, content: dict, published: list[dict], dry_ru
         raise RuntimeError(f"Bu makale başlığı daha önce kullanılmış: {article['baslik']}")
 
 
+def approved_file(rel_path: str, sha256: str, label: str) -> Path:
+    """Dosyanın depoda durduğunu ve avukatın onayladığı dosyayla aynı olduğunu doğrular."""
+    path = (ROOT_DIR / rel_path).resolve()
+    if ROOT_DIR not in path.parents or not path.is_file():
+        raise RuntimeError(f"{label} bulunamadı: {rel_path}")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha256.lower():
+        raise RuntimeError(f"{label} onaylanan dosyayla aynı değil, yayın yapılmadı: {rel_path}")
+    return path
+
+
+def validate_images(images: list[dict]) -> None:
+    """Fotoğraflı gönderi: 1-10 onaylı JPEG (Instagram API yalnız JPEG kabul eder)."""
+    if not isinstance(images, list) or not 1 <= len(images) <= MAX_IMAGES:
+        raise RuntimeError(f"Görsel sayısı 1 ile {MAX_IMAGES} arasında olmalı.")
+    for image in images:
+        path = approved_file(str(image.get("dosya") or ""), str(image.get("sha256") or ""), "Görsel")
+        if not path.read_bytes().startswith(b"\xff\xd8\xff"):
+            raise RuntimeError(f"Görsel JPEG değil: {image['dosya']}")
+
+
 def load_approved_content(published: list[dict], dry_run: bool) -> dict:
     """Avukatın onayladığı içerik dosyasını okur. Metin üretmez; dosya yoksa veya değişmişse yayın yapmaz."""
     print("1/8 Onaylı içerik okunuyor...")
@@ -203,11 +223,15 @@ def load_approved_content(published: list[dict], dry_run: bool) -> dict:
     if "bilgilendirme amaçlı" not in _tr_lower(caption):
         raise RuntimeError("Açıklamada bilgilendirme notu yok.")
 
-    video = (ROOT_DIR / content["video_dosyasi"]).resolve()
-    if ROOT_DIR not in video.parents or not video.is_file():
-        raise RuntimeError(f"Video bulunamadı: {content['video_dosyasi']}")
-    if hashlib.sha256(video.read_bytes()).hexdigest() != content["video_sha256"].lower():
-        raise RuntimeError("Video onaylanan video ile aynı değil, yayın yapılmadı.")
+    if "gorseller" in content:
+        if any(content.get(field) for field in VIDEO_FIELDS):
+            raise RuntimeError("İçerikte hem video hem görsel var; yalnız biri olabilir.")
+        validate_images(content["gorseller"])
+    else:
+        for field in VIDEO_FIELDS:
+            if not str(content.get(field) or "").strip():
+                raise RuntimeError(f"Onaylı içerikte eksik alan: {field}")
+        approved_file(content["video_dosyasi"], content["video_sha256"], "Video")
 
     if content.get("makale"):
         validate_article(content["makale"], content, published, dry_run)
@@ -336,6 +360,109 @@ def publish_instagram_reels(video_url: str, caption: str) -> str:
     return str(media_id)
 
 
+def _wait_instagram_container(creation_id: str, access_token: str) -> None:
+    for attempt in range(1, 13):
+        status_data = http_request_with_retry(
+            "GET",
+            f"https://graph.facebook.com/v21.0/{creation_id}",
+            params={"fields": "status_code,status", "access_token": access_token},
+            timeout=20,
+        ).json()
+        status_code = status_data.get("status_code")
+        print(f"  Instagram görsel durumu ({attempt}/12): {status_code}")
+        if status_code == "FINISHED":
+            return
+        if status_code in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Instagram görsel işleme hatası: {status_data}")
+        time.sleep(5)
+    raise RuntimeError("Instagram görsel taslağı 1 dakika içinde hazır olmadı.")
+
+
+def publish_instagram_images(image_urls: list[str], caption: str) -> str:
+    """Tek fotoğraf ya da kaydırmalı gönderi yayınlar."""
+    print(f"Instagram fotoğraf gönderisi hazırlanıyor ({len(image_urls)} görsel)...")
+    ig_user_id = env_required("INSTAGRAM_USER_ID")
+    access_token = env_required("INSTAGRAM_ACCESS_TOKEN")
+
+    def create(payload: dict) -> str:
+        resp = http_request_with_retry(
+            "POST",
+            f"https://graph.facebook.com/v21.0/{ig_user_id}/media",
+            json={**payload, "access_token": access_token},
+            timeout=30,
+        )
+        creation_id = resp.json().get("id")
+        if not creation_id:
+            raise RuntimeError(f"Instagram taslak ID alınamadı: {resp.text[:300]}")
+        _wait_instagram_container(creation_id, access_token)
+        return str(creation_id)
+
+    if len(image_urls) == 1:
+        creation_id = create({"image_url": image_urls[0], "caption": caption})
+    else:
+        children = [create({"image_url": url, "is_carousel_item": True}) for url in image_urls]
+        creation_id = create({"media_type": "CAROUSEL", "children": children, "caption": caption})
+
+    # Yineleme yok: yanıt kaybolursa gönderi çıkmış olabilir, önce hesaba bakılır
+    publish_resp = http_request_with_retry(
+        "POST",
+        f"https://graph.facebook.com/v21.0/{ig_user_id}/media_publish",
+        retries=1,
+        json={"creation_id": creation_id, "access_token": access_token},
+        timeout=60,
+    )
+    media_id = publish_resp.json().get("id")
+    if not media_id:
+        raise RuntimeError(f"Instagram yayın ID alınamadı: {publish_resp.text[:300]}")
+    print(f"Instagram fotoğraf gönderisi yayınlandı. Media ID: {media_id}")
+    return str(media_id)
+
+
+def publish_facebook_images(image_urls: list[str], caption: str) -> str:
+    """Facebook Sayfasında bir ya da birden çok fotoğraflı gönderi yayınlar."""
+    page_id = os.getenv("FACEBOOK_PAGE_ID", "").strip()
+    page_token = os.getenv("FACEBOOK_PAGE_ACCESS_TOKEN", "").strip()
+    if not page_id or not page_token:
+        print("Facebook Page bilgileri tanımlı değil, Facebook gönderisi atlandı.")
+        return ""
+
+    print("Facebook fotoğraf gönderisi yayınlanıyor...")
+    try:
+        photo_ids = []
+        for url in image_urls:
+            resp = http_request_with_retry(
+                "POST",
+                f"https://graph.facebook.com/v21.0/{page_id}/photos",
+                data={"url": url, "published": "false", "access_token": page_token},
+                timeout=60,
+            )
+            photo_id = resp.json().get("id")
+            if not photo_id:
+                raise RuntimeError(f"Facebook fotoğraf ID alınamadı: {resp.text[:300]}")
+            photo_ids.append(str(photo_id))
+        # Yineleme yok: çift gönderi olmasın
+        resp = http_request_with_retry(
+            "POST",
+            f"https://graph.facebook.com/v21.0/{page_id}/feed",
+            retries=1,
+            data={
+                "message": caption,
+                "attached_media": json.dumps([{"media_fbid": photo_id} for photo_id in photo_ids]),
+                "access_token": page_token,
+            },
+            timeout=60,
+        )
+        post_id = resp.json().get("id")
+        if not post_id:
+            raise RuntimeError(f"Facebook gönderi ID alınamadı: {resp.text[:300]}")
+        print(f"Facebook fotoğraf gönderisi yayınlandı. Gönderi ID: {post_id}")
+        return str(post_id)
+    except Exception as exc:
+        print(f"[Uyarı] Facebook gönderisi doğrulanamadı, yeniden göndermeden önce sayfaya bakın: {exc}")
+        send_telegram_error(f"Facebook fotoğraf uyarısı (Instagram yayınlandı): {exc}")
+        return ""
+
+
 def publish_facebook_reel(video_url: str, caption: str) -> str:
     """Facebook Sayfasına (OFG Hukuk Danışmanlık) Reels yayınlar (Keşfet + 35+ kitle için)."""
     page_id = os.getenv("FACEBOOK_PAGE_ID", "").strip()
@@ -443,18 +570,28 @@ def main() -> None:
     article = content.get("makale")
     print(f"Makale: {article['baslik'] if article else 'yok'}")
     if dry_run:
-        print("DRY_RUN=true: içerik ve video doğrulandı, hiçbir yere gönderilmedi.")
+        print("DRY_RUN=true: içerik ve medya doğrulandı, hiçbir yere gönderilmedi.")
         return
 
     slug = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    video_url = upload_to_cloudinary(ROOT_DIR / content["video_dosyasi"], "video", "hukuk-bot/reels", f"reels-{slug}")
     caption = content["instagram_caption"]
-    instagram_media_id = publish_instagram_reels(video_url, caption)
+    images = content.get("gorseller")
+    if images:
+        image_urls = [
+            upload_to_cloudinary(ROOT_DIR / image["dosya"], "image", "hukuk-bot/gonderi", f"gonderi-{slug}-{no}")
+            for no, image in enumerate(images, 1)
+        ]
+        instagram_media_id = publish_instagram_images(image_urls, caption)
+    else:
+        video_url = upload_to_cloudinary(ROOT_DIR / content["video_dosyasi"], "video", "hukuk-bot/reels", f"reels-{slug}")
+        instagram_media_id = publish_instagram_reels(video_url, caption)
     facebook_reel_id = ""
     article_url = ""
     try:
         if "facebook" in content["kanallar"]:
-            facebook_reel_id = publish_facebook_reel(video_url, caption)
+            facebook_reel_id = (
+                publish_facebook_images(image_urls, caption) if images else publish_facebook_reel(video_url, caption)
+            )
         if article:
             article_url = publish_article(article, slug)
     finally:
