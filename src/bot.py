@@ -196,6 +196,17 @@ def validate_images(images: list[dict]) -> None:
             raise RuntimeError(f"Görsel JPEG değil: {image['dosya']}")
 
 
+def validate_music(music: dict, has_video: bool) -> None:
+    """Instagram Audio API yalnız Reels'e müzik ekler; fotoğraf gönderisine eklenemez."""
+    if not has_video:
+        raise RuntimeError("Müzik yalnız Reels'e eklenebilir, içerikte video yok.")
+    if not isinstance(music, dict) or not str(music.get("audio_id") or "").isdigit():
+        raise RuntimeError("Müzikte geçerli audio_id yok.")
+    for field in ("muzik_sesi", "video_sesi"):
+        if field in music and not (isinstance(music[field], int) and 1 <= music[field] <= 100):
+            raise RuntimeError(f"{field} 1-100 arasında tam sayı olmalı.")
+
+
 def load_approved_content(published: list[dict], dry_run: bool) -> dict:
     """Avukatın onayladığı içerik dosyasını okur. Metin üretmez; dosya yoksa veya değişmişse yayın yapmaz."""
     print("1/8 Onaylı içerik okunuyor...")
@@ -223,15 +234,16 @@ def load_approved_content(published: list[dict], dry_run: bool) -> dict:
     if "bilgilendirme amaçlı" not in _tr_lower(caption):
         raise RuntimeError("Açıklamada bilgilendirme notu yok.")
 
+    # Yalnız görsel: iki kanalda fotoğraf gönderisi. Görsel + video: Instagram'da Reels, Facebook'ta fotoğraf.
     if "gorseller" in content:
-        if any(content.get(field) for field in VIDEO_FIELDS):
-            raise RuntimeError("İçerikte hem video hem görsel var; yalnız biri olabilir.")
         validate_images(content["gorseller"])
-    else:
+    if "gorseller" not in content or any(content.get(field) for field in VIDEO_FIELDS):
         for field in VIDEO_FIELDS:
             if not str(content.get(field) or "").strip():
                 raise RuntimeError(f"Onaylı içerikte eksik alan: {field}")
         approved_file(content["video_dosyasi"], content["video_sha256"], "Video")
+    if "muzik" in content:
+        validate_music(content["muzik"], has_video=bool(content.get("video_dosyasi")))
 
     if content.get("makale"):
         validate_article(content["makale"], content, published, dry_run)
@@ -307,20 +319,28 @@ def send_telegram_error(error_message: str) -> None:
         print(f"[Uyarı] Telegram hata bildirimi de gönderilemedi: {exc}")
 
 
-def publish_instagram_reels(video_url: str, caption: str) -> str:
+def publish_instagram_reels(video_url: str, caption: str, music: dict | None = None) -> str:
     print("8/8 Instagram Reels taslağı oluşturuluyor ve yayınlanıyor...")
     ig_user_id = env_required("INSTAGRAM_USER_ID")
     access_token = env_required("INSTAGRAM_ACCESS_TOKEN")
 
+    payload = {
+        "media_type": "REELS",
+        "video_url": video_url,
+        "caption": caption,
+        "access_token": access_token,
+    }
+    if music:
+        # Müzik eklenemezse taslak hata verir ve hiçbir şey yayınlanmaz; sessiz video çıkmaz
+        payload["audio_configuration"] = {
+            "audio_id": str(music["audio_id"]),
+            "audio_volume": music.get("muzik_sesi", 100),
+            "video_volume": music.get("video_sesi", 100),
+        }
     create_resp = http_request_with_retry(
         "POST",
-        f"https://graph.facebook.com/v21.0/{ig_user_id}/media",
-        json={
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "access_token": access_token,
-        },
+        f"https://graph.facebook.com/{'v22.0' if music else 'v21.0'}/{ig_user_id}/media",
+        json=payload,
         timeout=30,
     )
     creation_id = create_resp.json().get("id")
@@ -576,15 +596,15 @@ def main() -> None:
     slug = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     caption = content["instagram_caption"]
     images = content.get("gorseller")
-    if images:
-        image_urls = [
-            upload_to_cloudinary(ROOT_DIR / image["dosya"], "image", "hukuk-bot/gonderi", f"gonderi-{slug}-{no}")
-            for no, image in enumerate(images, 1)
-        ]
-        instagram_media_id = publish_instagram_images(image_urls, caption)
-    else:
+    image_urls = [
+        upload_to_cloudinary(ROOT_DIR / image["dosya"], "image", "hukuk-bot/gonderi", f"gonderi-{slug}-{no}")
+        for no, image in enumerate(images or [], 1)
+    ]
+    if content.get("video_dosyasi"):
         video_url = upload_to_cloudinary(ROOT_DIR / content["video_dosyasi"], "video", "hukuk-bot/reels", f"reels-{slug}")
-        instagram_media_id = publish_instagram_reels(video_url, caption)
+        instagram_media_id = publish_instagram_reels(video_url, caption, content.get("muzik"))
+    else:
+        instagram_media_id = publish_instagram_images(image_urls, caption)
     facebook_reel_id = ""
     article_url = ""
     try:

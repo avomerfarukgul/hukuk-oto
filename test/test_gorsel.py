@@ -40,7 +40,7 @@ class GorselTesti(unittest.TestCase):
             self.addCleanup(yama.stop)
 
     def istek(self, yontem, url, **k):
-        self.istekler.append((yontem, url.split("v21.0/")[-1], k))
+        self.istekler.append((yontem, url.split(".0/", 1)[-1], k))
         if url.endswith("/feed") and self.facebook_hata:
             raise RuntimeError("feed hatası")
         if yontem == "GET":
@@ -90,11 +90,28 @@ class GorselTesti(unittest.TestCase):
         self.assertEqual(kayit["facebookReelId"], "")
 
     def test_gecersizler_gonderilmez(self):
-        gecersiz = [dict(sayi=0), dict(sayi=11), dict(sayi=1, veri=b"\x89PNG"), dict(sayi=1, video_dosyasi="v", video_sha256="s"), dict(sayi=None), dict(sayi=1, gorseller=[dict(dosya="icerik/0.jpg", sha256="0")]), dict(sayi=1, gorseller=[dict(dosya="../x.jpg", sha256="0")])]
+        gecersiz = [dict(sayi=0), dict(sayi=11), dict(sayi=1, veri=b"\x89PNG"), dict(sayi=1, video_dosyasi="v", video_sha256="s"), dict(sayi=1, muzik=dict(audio_id="1")), dict(sayi=None, video_dosyasi="icerik/a.json", video_sha256="0", muzik=dict(audio_id="1")), dict(sayi=None), dict(sayi=1, gorseller=[dict(dosya="icerik/0.jpg", sha256="0")]), dict(sayi=1, gorseller=[dict(dosya="../x.jpg", sha256="0")])]
         for durum in gecersiz:
             with self.subTest(durum=str(durum)[:60]):
                 self.yaz(**durum)
                 self.assertRaises(RuntimeError, bot.main)
+        self.assertFalse([i for i in self.istekler if i[0] == "POST"])
+
+    def test_muzikli_reels_ve_facebook_fotograf(self):
+        (self.kok / "icerik/v.mp4").write_bytes(b"video")
+        self.yaz(3, video_dosyasi="icerik/v.mp4", video_sha256=hashlib.sha256(b"video").hexdigest(), muzik=dict(audio_id="587", muzik_sesi=80))
+        bot.main()
+        taslak = self.gonderilen("ig/media")
+        self.assertEqual(len(taslak), 1)
+        self.assertEqual(taslak[0]["json"]["audio_configuration"], {"audio_id": "587", "audio_volume": 80, "video_volume": 100})
+        self.assertEqual(len(json.loads(self.gonderilen("fb/feed")[0]["data"]["attached_media"])), 3)
+        self.assertFalse(self.gonderilen("fb/video_reels"))
+
+    def test_bozuk_muzik_gonderilmez(self):
+        (self.kok / "icerik/v.mp4").write_bytes(b"video")
+        for muzik in ({}, {"audio_id": "a"}, {"audio_id": "1", "muzik_sesi": 0}, {"audio_id": "1", "video_sesi": 101}):
+            self.yaz(None, video_dosyasi="icerik/v.mp4", video_sha256=hashlib.sha256(b"video").hexdigest(), muzik=muzik)
+            self.assertRaises(RuntimeError, bot.main)
         self.assertFalse([i for i in self.istekler if i[0] == "POST"])
 
     def test_video_yolu_ayni(self):
@@ -102,6 +119,7 @@ class GorselTesti(unittest.TestCase):
         self.yaz(None, video_dosyasi="icerik/v.mp4", video_sha256=hashlib.sha256(b"video").hexdigest())
         bot.main()
         self.assertEqual(self.gonderilen("ig/media")[0]["json"]["media_type"], "REELS")
+        self.assertNotIn("audio_configuration", self.gonderilen("ig/media")[0]["json"])
         self.assertTrue(self.gonderilen("fb/video_reels"))
 
 
